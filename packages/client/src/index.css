@@ -227,7 +227,7 @@
 
 .bead-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
@@ -236,9 +236,18 @@
   display: flex;
 }
 
+/* Keep the unread dot, gap and a readable title together. Other row
+   controls and chips can move to another line when space runs out. */
 .bead-row-title {
-  flex: 1;
+  flex: 1 1 9rem;
+  min-width: min(100%, 9rem);
   text-align: left;
+}
+
+.bead-title-text {
+  flex: 1 1 8rem;
+  min-width: min(100%, 8rem);
+  overflow-wrap: anywhere;
 }
 
 .bead-row-spacer {
@@ -255,9 +264,6 @@
 
 @container (max-width: 864px) {
   .bead-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 0.25rem 0.5rem;
   }
   /* Row 1: ID, then badges right-aligned */
@@ -276,7 +282,6 @@
   /* Row 2: Title + Delete */
   .bead-row-title {
     order: 6;
-    flex: 1;
   }
   .bead-row-archive { order: 7; }
   .bead-row-delete { order: 8; }
@@ -292,6 +297,8 @@
 }
 
 @container (max-width: 600px) {
+  .epic-progress-bar { width: 3rem; }
+  .epic-progress-count { min-width: 0; }
   .pill-label-full { display: none; }
   .pill-label-short { display: inline; }
 }

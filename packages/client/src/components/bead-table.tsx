@@ -336,7 +336,7 @@ const BeadRowContent = memo(function BeadRowContent({
   const isSelected = selectedIds?.has(rowKey) ?? false
   const isExpanded = expandedBeads?.has(rowKey) ?? false
   const borderColor = depthBorderColors[Math.min(depth, depthBorderColors.length - 1)]
-  const indentPadding = depth > 0 ? `${depth * 16}px` : undefined
+  const indentPadding = depth > 0 ? `min(${depth * 16}px, 25%)` : undefined
 
   return (
     <>
@@ -531,18 +531,20 @@ const BeadRowContent = memo(function BeadRowContent({
         )}
 
         {/* Row 2: title + dependency chip + status + priority + assignee */}
-        <div className="bead-row-title flex-1 text-left min-w-0 flex items-center gap-2 overflow-hidden">
-          {unreadReason ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-blue-400" />
-              </TooltipTrigger>
-              <TooltipContent>{unreadReason}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <span className="shrink-0 w-1.5 h-1.5" />
-          )}
-          <span className="font-medium text-foreground/70 truncate min-w-[80px]">{bead.title}</span>
+        <div className="bead-row-title flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="flex max-w-full items-center gap-2">
+            {unreadReason ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-blue-400" />
+                </TooltipTrigger>
+                <TooltipContent>{unreadReason}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <span className="shrink-0 w-1.5 h-1.5" />
+            )}
+            <span className="bead-title-text font-medium text-foreground/70">{bead.title}</span>
+          </span>
           {source && (
             <span
               title={source.name}
@@ -587,7 +589,7 @@ const BeadRowContent = memo(function BeadRowContent({
           {bead.orphanedFromEpic && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted/40 text-muted-foreground/60 border border-muted-foreground/20 shrink-0">
+                <span className="inline-flex items-center gap-1 max-w-full wrap-anywhere px-2 py-0.5 rounded-full text-xs font-medium bg-muted/40 text-muted-foreground/60 border border-muted-foreground/20 shrink-0">
                   <Ghost className="h-3 w-3" />
                   {bead.orphanedFromEpic.title}
                 </span>
@@ -631,7 +633,7 @@ const BeadRowContent = memo(function BeadRowContent({
           <PillBadge config={priorityConfig[bead.priority]} />
         </div>
         {bead.rigName && (
-          <div className="bead-row-rig shrink-0">
+          <div className="bead-row-rig max-w-full wrap-anywhere shrink-0">
             <span className="text-xs text-muted-foreground/60 font-mono">{bead.rigName}</span>
           </div>
         )}

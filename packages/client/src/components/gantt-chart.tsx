@@ -1,7 +1,6 @@
 // Gantt drawing for the Chart view (PR #51). The model (lib/gantt-model)
 // decides what is shown; this component only lays it out: an HTML title
-// column (links, focus, truncation) beside one SVG timeline, both in a single
-// scroll container so rows stay aligned.
+// column with wrapping titles beside a vertically synchronized SVG timeline.
 
 import { ChevronDown, ChevronRight } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -294,6 +293,29 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
   }
 
   const lines = useMemo(() => flatten(model.sections, collapsed), [model.sections, collapsed])
+  // The title buttons lay themselves out at the current column width. Read
+  // cumulative CSS-pixel offsets (also correct under page zoom) so rounding a
+  // fractional line height never accumulates down the timeline.
+  const titleRowsRef = useRef<HTMLDivElement>(null)
+  const [rowTops, setRowTops] = useState<number[]>([])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new titles can redistribute height without resizing the stack
+  useLayoutEffect(() => {
+    const stack = titleRowsRef.current
+    if (!stack) return
+    const measure = () => {
+      const height = stack.offsetHeight
+      if (!height) return
+      const tops = Array.from(stack.children, (row) => (row as HTMLElement).offsetTop)
+      tops.push(height)
+      setRowTops((prev) => prev.length === tops.length && prev.every((y, i) => y === tops[i]) ? prev : tops)
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(stack)
+    return () => observer.disconnect()
+  }, [lines])
+
   const structure = useMemo(() => sectionStructure(model.sections), [model.sections])
 
   // Every zoom change but Fit lands with now at 75% of the view (PR #53);
@@ -319,10 +341,14 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
   // Back from another view: once per mount, as soon as the timeline is drawn,
   // return to the saved window. The browser clamps both values to the range.
   const hasTimeline = model.extent !== null
+  const measuredHeight = rowTops.at(-1) ?? 0
   const restored = useRef(false)
   useLayoutEffect(() => {
     const [scroller, titles] = [scrollRef.current, titlesRef.current]
     if (!hasTimeline || restored.current || !scroller) return
+    // Until the SVG has the measured height, the browser can clamp a
+    // saved position near the bottom to the old single-line scroll range.
+    if (measuredHeight !== titleRowsRef.current?.offsetHeight) return
     restored.current = true
     const view = readView()
     if (!view) return
@@ -330,7 +356,7 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
     scroller.scrollLeft = (view.leftTime - domainStart) * scale
     scroller.scrollTop = view.scrollTop
     if (titles) titles.scrollTop = scroller.scrollTop
-  }, [hasTimeline])
+  }, [hasTimeline, measuredHeight])
 
   // Pinch to zoom (PR #54): smooth, keeping the time under the
   // pointer in place, within the button limits. Native non-passive listeners,
@@ -418,9 +444,19 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
   const unit = tickUnit(scale)
   const x = (t: number) => (t - domain.start) * scale
   const timelineW = Math.max(x(domain.end), viewWidth)
-  const height = lines.length * ROW_H
+  const topY = (i: number) => rowTops[i] ?? i * ROW_H
+  const height = topY(lines.length)
+  const midY = (i: number) => (topY(i) + topY(i + 1)) / 2
 
-  const midY = (i: number) => i * ROW_H + ROW_H / 2
+  // The router works in uniform rows. Its lanes run at a row centre or
+  // boundary, offset by up to 6px. Move the anchor and keep that offset so
+  // arrowheads still meet the fixed-height bars when a title wraps.
+  const connectorY = (y: number) => {
+    const halfRow = Math.round(y / (ROW_H / 2))
+    const index = Math.floor(halfRow / 2)
+    const anchor = halfRow % 2 === 0 ? topY(index) : midY(index)
+    return anchor + y - halfRow * (ROW_H / 2)
+  }
   // Drawn horizontal extent of each line's bar: the obstacles connectors route around.
   const drawn = (bar: GanttBar, minWidth: number): [number, number] => [
     x(bar.start),
@@ -555,35 +591,37 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
             onWheel={onTitlesWheel}
             data-testid="gantt-titles"
           >
-            {lines.map((line) =>
-              line.kind === "section" ? (
-                <button
-                  key={`s:${line.section.id}`}
-                  type="button"
-                  onClick={() => toggle(line.section.id)}
-                  aria-expanded={!line.collapsed}
-                  className="flex w-full items-center gap-1 text-left text-sm font-semibold hover:bg-accent/50"
-                  style={{ height: ROW_H, paddingLeft: 4 + line.section.depth * 16 }}
-                  data-testid="gantt-section"
-                >
-                  {line.collapsed ? <ChevronRight className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
-                  <span className="truncate">{line.section.title}</span>
-                </button>
-              ) : (
-                <button
-                  key={`r:${line.row.bead.id}`}
-                  type="button"
-                  onClick={() => onOpenBead(line.row.bead.id)}
-                  title={`${line.row.bead.id}: ${line.row.bead.title}`}
-                  className="flex w-full items-center gap-2 text-left text-sm hover:bg-accent/50 hover:underline"
-                  style={{ height: ROW_H, paddingLeft: 8 + line.indent * 16 }}
-                  data-testid="gantt-row-title"
-                >
-                  <span className="font-mono text-[10px] text-muted-foreground shrink-0">{line.row.bead.id}</span>
-                  <span className="truncate">{line.row.bead.title}</span>
-                </button>
-              ),
-            )}
+            <div ref={titleRowsRef} className="relative">
+              {lines.map((line) =>
+                line.kind === "section" ? (
+                  <button
+                    key={`s:${line.section.id}`}
+                    type="button"
+                    onClick={() => toggle(line.section.id)}
+                    aria-expanded={!line.collapsed}
+                    className="flex w-full items-center gap-1 py-[3px] pr-1 text-left text-sm font-semibold hover:bg-accent/50"
+                    style={{ minHeight: ROW_H, paddingLeft: `min(${4 + line.section.depth * 16}px, 25%)` }}
+                    data-testid="gantt-section"
+                  >
+                    {line.collapsed ? <ChevronRight className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
+                    <span className="bead-title-text">{line.section.title}</span>
+                  </button>
+                ) : (
+                  <button
+                    key={`r:${line.row.bead.id}`}
+                    type="button"
+                    onClick={() => onOpenBead(line.row.bead.id)}
+                    title={`${line.row.bead.id}: ${line.row.bead.title}`}
+                    className="flex w-full items-center gap-2 py-[3px] pr-1 text-left text-sm hover:bg-accent/50 hover:underline"
+                    style={{ minHeight: ROW_H, paddingLeft: `min(${8 + line.indent * 16}px, 25%)` }}
+                    data-testid="gantt-row-title"
+                  >
+                    <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">{line.row.bead.id}</span>
+                    <span className="bead-title-text">{line.row.bead.title}</span>
+                  </button>
+                ),
+              )}
+            </div>
             {/* Room for the scroller's horizontal scrollbar, so the last row lines up. */}
             <div style={{ height: scrollbarH }} aria-hidden="true" />
           </div>
@@ -684,7 +722,7 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
               return (
                 <path
                   key={`${from}->${to}`}
-                  d={points.map(([px, py], n) => `${n === 0 ? "M" : "L"}${px},${py}`).join(" ")}
+                  d={points.map(([px, py], n) => `${n === 0 ? "M" : "L"}${px},${connectorY(py)}`).join(" ")}
                   fill="none"
                   className={hollow ? "stroke-foreground" : CONNECTOR_CLASS}
                   markerEnd={hollow ? "url(#gantt-arrow-strong)" : "url(#gantt-arrow)"}

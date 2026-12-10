@@ -1356,12 +1356,12 @@ export function EpicRow({
         borderColor,
         focusedItemId === itemKey && "ring-1 ring-primary/60",
       )}
-      style={{ marginLeft: depthMargin }}
+      style={{ marginLeft: depthMargin && `clamp(0px, 100% - 16rem, ${depthMargin}px)` }}
     >
       <div
         draggable={isDraggable}
         className={cn(
-          "w-full flex items-center bg-white/[0.04] hover:bg-white/[0.07] transition-colors select-none",
+          "w-full flex flex-wrap items-center bg-white/[0.04] hover:bg-white/[0.07] transition-colors select-none",
           isMobile ? "px-2 py-1.5 gap-2 min-h-[44px]" : "px-3 py-2.5 gap-3",
           isDraggable && "cursor-grab active:cursor-grabbing",
           dragOverEpicId === epic.id && "ring-1 ring-emerald-500 ring-inset bg-emerald-500/10",
@@ -1435,7 +1435,8 @@ export function EpicRow({
         {/* Clickable row area for viewing epic details */}
         <div
           className={cn(
-            "flex-1 flex items-center min-w-0 overflow-hidden",
+            "flex flex-auto flex-wrap items-center min-w-0",
+            isMobile ? "basis-[min(10rem,calc(100%-3.5rem))]" : "basis-[min(18rem,calc(100%-2rem))]",
             isMobile ? "gap-2" : "gap-3",
             !isStandalone && "cursor-pointer",
           )}
@@ -1489,7 +1490,7 @@ export function EpicRow({
             )}
           <span
             className={cn(
-              "font-medium text-foreground/70 flex-1 truncate min-w-[80px]",
+              "bead-title-text font-medium text-foreground/70",
               isMobile && "text-sm",
             )}
           >
@@ -1497,145 +1498,147 @@ export function EpicRow({
           </span>
         </div>
 
-        {!isStandalone && (
-          <>
-            <PillBadge config={getStatusConfig(epic.status)} status={epic.status} />
-            <PillBadge config={priorityConfig[epic.priority]} />
-          </>
-        )}
+        <div className="flex max-w-full flex-wrap items-center gap-x-[inherit] gap-y-1">
+          {!isStandalone && (
+            <>
+              <PillBadge config={getStatusConfig(epic.status)} status={epic.status} />
+              <PillBadge config={priorityConfig[epic.priority]} />
+            </>
+          )}
 
-        {onBacklogEpic && !isStandalone && rowBacklogged && !rowArchived && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Restore ${epic.type} from backlog: ${epic.title}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onBacklogEpic(epic.id, false)
-                }}
-                className="p-1.5 rounded hover:bg-blue-500/20 text-muted-foreground hover:text-blue-400 transition-colors"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Restore from backlog</TooltipContent>
-          </Tooltip>
-        )}
-
-        {onArchiveEpic && !isStandalone && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label={`${rowArchived ? "Unarchive" : "Archive"} ${epic.type}: ${epic.title}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  // Archiving removes the row at once (beadbox-d6l): ignore a
-                  // double-click's second click on the epic that slid up.
-                  if (!rowArchived && !acceptArchiveClick(e)) return
-                  onArchiveEpic(epic.id, !rowArchived)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
+          {onBacklogEpic && !isStandalone && rowBacklogged && !rowArchived && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Restore ${epic.type} from backlog: ${epic.title}`}
+                  onClick={(e) => {
                     e.stopPropagation()
-                    e.preventDefault()
+                    onBacklogEpic(epic.id, false)
+                  }}
+                  className="p-1.5 rounded hover:bg-blue-500/20 text-muted-foreground hover:text-blue-400 transition-colors"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Restore from backlog</TooltipContent>
+            </Tooltip>
+          )}
+
+          {onArchiveEpic && !isStandalone && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${rowArchived ? "Unarchive" : "Archive"} ${epic.type}: ${epic.title}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    // Archiving removes the row at once (beadbox-d6l): ignore a
+                    // double-click's second click on the epic that slid up.
+                    if (!rowArchived && !acceptArchiveClick(e)) return
                     onArchiveEpic(epic.id, !rowArchived)
-                  }
-                }}
-                className={cn(
-                  "p-1.5 rounded hover:bg-amber-500/20 text-muted-foreground hover:text-amber-400 transition-colors cursor-pointer",
-                  isMobile && "min-h-[44px] min-w-[44px] flex items-center justify-center",
-                )}
-              >
-                <Archive className="h-4 w-4" />
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>
-              {rowArchived ? "Unarchive" : "Archive"} {epic.type}
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        {/* Delete button for empty root issues */}
-        {onRequestDelete && isEmpty && !isStandalone && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onRequestDelete(epic.id)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.stopPropagation()
-                    e.preventDefault()
-                    onRequestDelete(epic.id)
-                  }
-                }}
-                className={cn(
-                  "p-1.5 rounded hover:bg-red-500/20 text-muted-foreground hover:text-red-400 transition-colors cursor-pointer",
-                  isMobile && "min-h-[44px] min-w-[44px] flex items-center justify-center",
-                )}
-              >
-                <Trash2 className="h-4 w-4" />
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>Delete empty {epic.type}</TooltipContent>
-          </Tooltip>
-        )}
-
-        {/* Progress indicator: compact count on mobile, full bar on desktop */}
-        {isMobile ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                className={cn(
-                  "text-xs font-mono shrink-0 tabular-nums",
-                  closedCount === totalCount && totalCount > 0
-                    ? "text-emerald-400"
-                    : "text-muted-foreground",
-                )}
-              >
-                {closedCount}/{totalCount}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {closedCount}/{totalCount} complete ({Math.round(progress)}%)
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="w-24 group">
-                  <div className="relative h-3 bg-slate-700/60 rounded-full overflow-hidden">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-600/80 via-emerald-500/70 to-teal-500/70 rounded-full transition-all duration-500 ease-out group-hover:brightness-110 group-hover:shadow-[0_0_8px_rgba(34,197,94,0.3)]"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.stopPropagation()
+                      e.preventDefault()
+                      onArchiveEpic(epic.id, !rowArchived)
+                    }
+                  }}
+                  className={cn(
+                    "p-1.5 rounded hover:bg-amber-500/20 text-muted-foreground hover:text-amber-400 transition-colors cursor-pointer",
+                    isMobile && "min-h-[44px] min-w-[44px] flex items-center justify-center",
+                  )}
+                >
+                  <Archive className="h-4 w-4" />
                 </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                {rowArchived ? "Unarchive" : "Archive"} {epic.type}
+              </TooltipContent>
+            </Tooltip>
+          )}
+
+          {/* Delete button for empty root issues */}
+          {onRequestDelete && isEmpty && !isStandalone && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onRequestDelete(epic.id)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.stopPropagation()
+                      e.preventDefault()
+                      onRequestDelete(epic.id)
+                    }
+                  }}
+                  className={cn(
+                    "p-1.5 rounded hover:bg-red-500/20 text-muted-foreground hover:text-red-400 transition-colors cursor-pointer",
+                    isMobile && "min-h-[44px] min-w-[44px] flex items-center justify-center",
+                  )}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>Delete empty {epic.type}</TooltipContent>
+            </Tooltip>
+          )}
+
+          {/* Progress indicator: compact count on mobile, full bar on desktop */}
+          {isMobile ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
                 <span
                   className={cn(
-                    "text-sm font-mono min-w-[90px] text-right",
+                    "text-xs font-mono shrink-0 tabular-nums",
                     closedCount === totalCount && totalCount > 0
                       ? "text-emerald-400"
                       : "text-muted-foreground",
                   )}
                 >
-                  {closedCount}/{totalCount} ({Math.round(progress)}%)
+                  {closedCount}/{totalCount}
                 </span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent>
-              {closedCount}/{totalCount} complete
-            </TooltipContent>
-          </Tooltip>
-        )}
+              </TooltipTrigger>
+              <TooltipContent>
+                {closedCount}/{totalCount} complete ({Math.round(progress)}%)
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="epic-progress-bar w-24 group">
+                    <div className="relative h-3 bg-slate-700/60 rounded-full overflow-hidden">
+                      <div
+                        className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-600/80 via-emerald-500/70 to-teal-500/70 rounded-full transition-all duration-500 ease-out group-hover:brightness-110 group-hover:shadow-[0_0_8px_rgba(34,197,94,0.3)]"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span
+                    className={cn(
+                      "epic-progress-count text-sm font-mono min-w-[90px] text-right",
+                      closedCount === totalCount && totalCount > 0
+                        ? "text-emerald-400"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {closedCount}/{totalCount} ({Math.round(progress)}%)
+                  </span>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                {closedCount}/{totalCount} complete
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </div>
 
       {isExpanded && hasContent && (
@@ -1753,7 +1756,7 @@ export function EpicRow({
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                     )}
-                    <span className="font-medium truncate">{step.title}</span>
+                    <span className="bead-title-text font-medium">{step.title}</span>
                     <span
                       data-step-count=""
                       className={cn(
