@@ -51,7 +51,9 @@
   },
   "overrides": {
     "serialize-javascript": "^7.0.3",
-    "dompurify": ">=3.4.17",
+    "dompurify": "3.5.0",
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.2",
     "seroval": "^1.6.3",
     "protobufjs": "^7.6.5",
     "undici": "^7.30.1",
