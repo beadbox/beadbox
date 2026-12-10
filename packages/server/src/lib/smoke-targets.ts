@@ -128,15 +128,53 @@ export function clampSmokeWaitMs(ms: unknown): number {
 }
 
 /**
- * Wait one poll tick on the sidecar's event loop so an occluded WKWebView's
- * timer throttling cannot stall the view probe (beadbox-v8q). Inert unless
- * the smoke launched the app.
+ * Build the child-process argv for one smoke wait tick. On POSIX the script is
+ * constant and the clamped numeric delay passes as positional `$1`
+ * (`0.001..5.000`); nothing is interpolated into `/bin/sh`.
+ */
+export function buildSmokeWaitCommand(
+  ms: unknown,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  const delay = clampSmokeWaitMs(ms)
+  if (platform === "win32") {
+    return [
+      "powershell",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `Start-Sleep -Milliseconds ${delay}; Write-Output ok`,
+    ]
+  }
+  const seconds = (delay / 1000).toFixed(3)
+  return ["/bin/sh", "-c", 'sleep "$1"; echo ok', "smoke-wait", seconds]
+}
+
+/**
+ * Wait one poll tick via a short-lived shell child's piped stdout EOF so
+ * neither an occluded WKWebView's DOM timer throttling nor kkrpc BunIo's
+ * stdin reader gating main-thread timers between RPC requests can stall the
+ * view probe (beadbox-v8q). Inert unless the smoke launched the app.
  */
 export async function waitSmokeTick(ms: number): Promise<boolean> {
   if (!targetsPath()) return false
-  const delay = clampSmokeWaitMs(ms)
-  await new Promise<void>((resolve) => setTimeout(resolve, delay))
-  return true
+  const command = buildSmokeWaitCommand(ms)
+  try {
+    const child = Bun.spawn(command, {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      env:
+        process.platform === "win32"
+          ? { PATH: process.env.PATH ?? "", SystemRoot: process.env.SystemRoot ?? "" }
+          : { PATH: "/usr/bin:/bin", LC_ALL: "C" },
+    })
+    await new Response(child.stdout).text()
+    const code = await child.exited
+    return code === 0
+  } catch {
+    return false
+  }
 }
 
 /** Record one target's result in the sidecar log. Inert unless the smoke launched the app. */

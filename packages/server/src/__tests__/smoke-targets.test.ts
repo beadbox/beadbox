@@ -7,6 +7,7 @@ import { join } from "node:path"
 
 import {
   _resetSmokeForTests,
+  buildSmokeWaitCommand,
   clampSmokeWaitMs,
   readSmokeTargets,
   reportSmokeView,
@@ -133,4 +134,57 @@ test("with BEADBOX_SMOKE_VIEWS set, waitSmokeTick waits on the sidecar and retur
   expect(await waitSmokeTick(25)).toBe(true)
   expect(Date.now() - started).toBeGreaterThanOrEqual(20)
   expect(smokeLines()).toEqual([])
+})
+
+test("buildSmokeWaitCommand passes a clamped numeric delay without splicing input into sh", () => {
+  expect(buildSmokeWaitCommand(1_000, "darwin")).toEqual([
+    "/bin/sh",
+    "-c",
+    'sleep "$1"; echo ok',
+    "smoke-wait",
+    "1.000",
+  ])
+  expect(buildSmokeWaitCommand(25, "linux")).toEqual([
+    "/bin/sh",
+    "-c",
+    'sleep "$1"; echo ok',
+    "smoke-wait",
+    "0.025",
+  ])
+  expect(buildSmokeWaitCommand(999_999, "darwin")).toEqual([
+    "/bin/sh",
+    "-c",
+    'sleep "$1"; echo ok',
+    "smoke-wait",
+    "5.000",
+  ])
+  expect(buildSmokeWaitCommand(1_000, "win32")).toEqual([
+    "powershell",
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    "Start-Sleep -Milliseconds 1000; Write-Output ok",
+  ])
+})
+
+test("waitSmokeTick finishes on child pipe I/O even when main-thread setTimeout is stalled", async () => {
+  process.env.BEADBOX_SMOKE_VIEWS = file
+  const realSetTimeout = globalThis.setTimeout
+  const handles: ReturnType<typeof setTimeout>[] = []
+  globalThis.setTimeout = ((fn: (...args: unknown[]) => void, _ms?: number, ...args: unknown[]) => {
+    const handle = realSetTimeout(fn, 1_500, ...args)
+    handles.push(handle)
+    return handle
+  }) as typeof setTimeout
+  try {
+    const started = Date.now()
+    expect(await waitSmokeTick(50)).toBe(true)
+    const elapsed = Date.now() - started
+    expect(elapsed).toBeGreaterThanOrEqual(40)
+    expect(elapsed).toBeLessThan(400)
+    expect(smokeLines()).toEqual([])
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+    for (const handle of handles) clearTimeout(handle)
+  }
 })

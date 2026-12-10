@@ -145,6 +145,11 @@ const REVIEWED: Record<string, { count: number; spawnsBd: boolean; why: string }
     spawnsBd: false,
     why: "/bin/sh or powershell loop interpolating only numeric pids, a numeric interval and a signal name; no client input",
   },
+  "lib/smoke-targets.ts::waitSmokeTick::Bun.spawn": {
+    count: 1,
+    spawnsBd: false,
+    why: "smoke-gated (BEADBOX_SMOKE_VIEWS absolute path without NUL, inert otherwise): /bin/sh constant script 'sleep \"$1\"; echo ok' with clamped numeric positional $1 (0.001..5.000) or Windows powershell Start-Sleep with clamped integer 1..5000, minimal env; drives probe waits on pipe I/O outside BunIo's timer queue (beadbox-v8q)",
+  },
 }
 
 // Text-level backstop. The walker models spawner forms one by one; a form it
