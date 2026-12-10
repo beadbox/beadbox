@@ -69,7 +69,11 @@ function ProjectStatusColorStyles({
     queryFn: () => rpc.beads.getCustomStatusList(databasePath),
     placeholderData: keepPreviousData,
   })
-  const ready = customs.data !== undefined && customs.data !== null && statuses.data !== undefined
+  const ready =
+    colors.data !== undefined &&
+    customs.data !== undefined &&
+    customs.data !== null &&
+    statuses.data !== undefined
   const css = ready
     ? buildStatusColorCss(
         resolveStatusColors(statuses.data ?? [], colors.data ?? {}, customs.data ?? undefined).css,

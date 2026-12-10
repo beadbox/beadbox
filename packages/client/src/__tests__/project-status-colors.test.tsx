@@ -2,7 +2,7 @@
 // project's own status colors (o3h), one scoped stylesheet per project.
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, waitFor } from "@testing-library/react"
+import { act, cleanup, render, waitFor } from "@testing-library/react"
 import { ProjectStatusColors } from "../components/project-status-colors"
 import { _resetRpc, _setRpc, type RemoteApi } from "../lib/rpc"
 
@@ -113,4 +113,36 @@ test("keeps a project stylesheet populated while databasePath normalizes from .b
   resolveCustoms(["review"])
   await waitFor(() => expect(sheet("b")?.textContent).toContain('[data-status="review"]'))
   expect(sheet("b")?.textContent).toContain("rgb(0 0 255 / 0.2)")
+})
+
+test("waits for getStatusColors before publishing custom-status rules and emits transition:none on badges", async () => {
+  let resolveColors!: (value: { success: true; colors: Record<string, string> }) => void
+  _setRpc({
+    workspaces: {
+      getStatusColors: () =>
+        new Promise((resolve) => {
+          resolveColors = resolve
+        }),
+    },
+    beads: {
+      getAvailableStatuses: () => Promise.resolve(["open", "in_progress", "closed", "review"]),
+      getCustomStatusList: () => Promise.resolve(["review"]),
+    },
+  } as unknown as RemoteApi)
+
+  mount(["b"])
+  // Give statuses/customs time to resolve while getStatusColors is still pending:
+  // the sheet must stay empty rather than publishing a generated fallback color
+  // for "review" before the user's saved color overrides arrive.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 30))
+  })
+  expect(sheet("b")?.textContent ?? "").toBe("")
+
+  await act(async () => {
+    resolveColors({ success: true, colors: { open: "#0000ff", review: "#00ff00" } })
+  })
+  await waitFor(() => expect(sheet("b")?.textContent).toContain("rgb(0 0 255 / 0.2)"))
+  expect(sheet("b")?.textContent).toContain("rgb(0 255 0 / 0.2)")
+  expect(sheet("b")?.textContent).toContain("transition:none")
 })

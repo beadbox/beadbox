@@ -186,6 +186,24 @@ describe("buildStatusColorCss", () => {
       buildStatusColorCss({ open: "#ff0000" }, "#000000"),
     )
   })
+
+  // beadbox-v8q: PillBadge carries Tailwind's layered `transition-colors` (150ms).
+  // In an occluded WKWebView (document.hidden === true), a late-arriving project
+  // stylesheet triggers a CSS transition that freezes at t=0 (the default tint)
+  // because DocumentTimeline pauses without rendering updates. Unlayered
+  // `transition:none` on badge rules lets custom colors apply immediately without
+  // disturbing interactive stage buttons.
+  test("badge rules disable color transitions so late stylesheets apply immediately, while stage rules stay untouched", () => {
+    const out = buildStatusColorCss({ open: "#0000ff" }, THEME_SURFACES.gray.card, "ws-b")
+    const rules = out.split("\n")
+    const badgeRule = rules.find((r) => r.includes('[data-status-role="badge"]'))
+    const stageRule = rules.find((r) => r.includes('[data-status-role="stage"]'))
+    expect(badgeRule).toBeDefined()
+    expect(badgeRule).toContain("background-color:rgb(0 0 255 / 0.2)")
+    expect(badgeRule).toContain("transition:none")
+    expect(stageRule).toBeDefined()
+    expect(stageRule).not.toContain("transition:none")
+  })
 })
 
 describe("unchanged defaults (main @ 89cf7f18)", () => {

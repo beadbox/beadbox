@@ -287,8 +287,14 @@ export function buildStatusColorCss(css: StatusColorMap, surface: string, scope?
     const sel = `${prefix}[data-status="${cssEscapeIdent(name)}"]`
     const tint = `rgb(${r} ${g} ${b} / 0.2)`
     const edge = `rgb(${r} ${g} ${b} / 0.4)`
+    // Badges (PillBadge) are non-interactive spans that carry Tailwind's
+    // layered `transition-colors` (150ms). Overriding with unlayered
+    // `transition:none` makes late-arriving stylesheets (e.g. a second project
+    // in All projects) apply immediately instead of fading from the default
+    // tint — or freezing at t=0 in an occluded WKWebView where DocumentTimeline
+    // pauses rendering updates (beadbox-v8q). Stage buttons stay untouched.
     rules.push(
-      `${sel}[data-status-role="badge"]{background-color:${tint};border-color:${edge};color:${text}}`,
+      `${sel}[data-status-role="badge"]{background-color:${tint};border-color:${edge};color:${text};transition:none}`,
       `${sel}[data-status-role="stage"]{background-color:${tint};border-color:${edge}}`,
       `${sel}[data-status-role="text"]{color:${text}}`,
       `${sel}[data-status-role="dot"]{background-color:${hex.toLowerCase()}}`,
