@@ -33,6 +33,8 @@ export type SmokeTargets = { enabled: false } | { enabled: true; targets: SmokeT
 const MAX_FILE_BYTES = 64 * 1024
 const MAX_TARGETS = 20
 const MAX_ASSERTIONS = 20
+const MAX_WAIT_MS = 5_000
+const DEFAULT_WAIT_MS = 1_000
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const ROUTE = /^\/[A-Za-z0-9/_-]{0,127}$/
 const PROPERTY = /^[a-z][a-z-]{0,63}$/
@@ -117,6 +119,24 @@ export function readSmokeTargets(): SmokeTargets {
     reportedInvalid = true
   }
   return { enabled: true, targets }
+}
+
+/** Clamp a smoke poll delay to a bounded integer inside 1..MAX_WAIT_MS. */
+export function clampSmokeWaitMs(ms: unknown): number {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) return DEFAULT_WAIT_MS
+  return Math.min(MAX_WAIT_MS, Math.max(1, Math.trunc(ms)))
+}
+
+/**
+ * Wait one poll tick on the sidecar's event loop so an occluded WKWebView's
+ * timer throttling cannot stall the view probe (beadbox-v8q). Inert unless
+ * the smoke launched the app.
+ */
+export async function waitSmokeTick(ms: number): Promise<boolean> {
+  if (!targetsPath()) return false
+  const delay = clampSmokeWaitMs(ms)
+  await new Promise<void>((resolve) => setTimeout(resolve, delay))
+  return true
 }
 
 /** Record one target's result in the sidecar log. Inert unless the smoke launched the app. */

@@ -20,12 +20,13 @@ const target = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-function mockSmoke(responses: unknown[]) {
+function mockSmoke(responses: unknown[], wait?: (ms: number) => Promise<boolean>) {
   const reports: Report[] = []
   const getTargets = mock(() => Promise.resolve(responses.length > 1 ? responses.shift() : responses[0]))
   _setRpc({
     smoke: {
       getTargets,
+      ...(wait ? { wait } : {}),
       report: (r: Report) => {
         reports.push(r)
         return Promise.resolve(true)
@@ -33,6 +34,23 @@ function mockSmoke(responses: unknown[]) {
     },
   } as unknown as RemoteApi)
   return { reports, getTargets }
+}
+
+/** Replace global setTimeout with a heavily throttled timer (simulating occluded WKWebView). */
+async function withThrottledSetTimeout<T>(throttleMs: number, run: (realSetTimeout: typeof setTimeout) => Promise<T>) {
+  const realSetTimeout = globalThis.setTimeout
+  const handles: ReturnType<typeof setTimeout>[] = []
+  globalThis.setTimeout = ((fn: (...args: unknown[]) => void, _ms?: number, ...args: unknown[]) => {
+    const handle = realSetTimeout(fn, throttleMs, ...args)
+    handles.push(handle)
+    return handle
+  }) as typeof setTimeout
+  try {
+    return await run(realSetTimeout)
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+    for (const handle of handles) clearTimeout(handle)
+  }
 }
 
 const fast = { pollMs: 5, viewTimeoutMs: 200, targetsTimeoutMs: 500 }
@@ -106,4 +124,105 @@ test("an older sidecar without the namespace leaves the app alone", async () => 
   const navigate = mock(() => {})
   await runSmokeProbe({ navigate, ...fast })
   expect(navigate).not.toHaveBeenCalled()
+})
+
+test("delayed view still passes promptly when browser setTimeout is throttled", async () => {
+  await withThrottledSetTimeout(1_500, async (realSetTimeout) => {
+    const wait = mock((ms: number) => new Promise<boolean>((resolve) => realSetTimeout(() => resolve(true), ms)))
+    const { reports } = mockSmoke([{ enabled: true, targets: [target()] }], wait)
+    const started = Date.now()
+    await runSmokeProbe({
+      navigate: () => {
+        realSetTimeout(() => {
+          document.body.innerHTML = '<div data-project-id="a"></div>'
+        }, 25)
+      },
+      pollMs: 15,
+      viewTimeoutMs: 250,
+      targetsTimeoutMs: 500,
+    })
+    expect(Date.now() - started).toBeLessThan(400)
+    expect(wait).toHaveBeenCalled()
+    expect(reports).toEqual([{ target: "all-projects", ok: true, detail: "/all-projects: 1 assertion(s) hold" }])
+  })
+})
+
+test("missing view still reports failure at viewTimeoutMs when browser setTimeout is throttled", async () => {
+  await withThrottledSetTimeout(1_500, async (realSetTimeout) => {
+    const wait = mock((ms: number) => new Promise<boolean>((resolve) => realSetTimeout(() => resolve(true), ms)))
+    const { reports } = mockSmoke([{ enabled: true, targets: [target()] }], wait)
+    const started = Date.now()
+    await runSmokeProbe({
+      navigate: () => {},
+      pollMs: 15,
+      viewTimeoutMs: 60,
+      targetsTimeoutMs: 500,
+    })
+    expect(Date.now() - started).toBeLessThan(400)
+    expect(wait).toHaveBeenCalled()
+    expect(reports).toEqual([
+      { target: "all-projects", ok: false, detail: "/all-projects: view did not render [data-project-id]" },
+    ])
+  })
+})
+
+test("targets polling still completes promptly when browser setTimeout is throttled", async () => {
+  await withThrottledSetTimeout(1_500, async (realSetTimeout) => {
+    const wait = mock((ms: number) => new Promise<boolean>((resolve) => realSetTimeout(() => resolve(true), ms)))
+    const { reports } = mockSmoke(
+      [
+        { enabled: true, targets: null },
+        { enabled: true, targets: null },
+        { enabled: true, targets: [target()] },
+      ],
+      wait,
+    )
+    const started = Date.now()
+    await runSmokeProbe({
+      navigate: () => {
+        document.body.innerHTML = '<div data-project-id="a"></div>'
+      },
+      pollMs: 15,
+      viewTimeoutMs: 250,
+      targetsTimeoutMs: 200,
+    })
+    expect(Date.now() - started).toBeLessThan(400)
+    expect(wait).toHaveBeenCalled()
+    expect(reports).toEqual([{ target: "all-projects", ok: true, detail: "/all-projects: 1 assertion(s) hold" }])
+  })
+})
+
+test("when sidecar wait returns false, probe waits on local setTimeout instead of spin-looping", async () => {
+  const wait = mock(() => Promise.resolve(false))
+  const { reports } = mockSmoke([{ enabled: true, targets: [target()] }], wait)
+  const started = Date.now()
+  await runSmokeProbe({
+    navigate: () => {},
+    pollMs: 25,
+    viewTimeoutMs: 70,
+    targetsTimeoutMs: 500,
+  })
+  expect(Date.now() - started).toBeGreaterThanOrEqual(50)
+  expect(wait.mock.calls.length).toBeGreaterThanOrEqual(1)
+  expect(wait.mock.calls.length).toBeLessThanOrEqual(5)
+  expect(reports).toEqual([
+    { target: "all-projects", ok: false, detail: "/all-projects: view did not render [data-project-id]" },
+  ])
+})
+
+test("when sidecar wait rejects (older sidecar), probe falls back cleanly to local setTimeout", async () => {
+  const wait = mock(() => Promise.reject(new Error("no such method")))
+  const { reports } = mockSmoke([{ enabled: true, targets: [target()] }], wait)
+  await runSmokeProbe({
+    navigate: () => {
+      setTimeout(() => {
+        document.body.innerHTML = '<div data-project-id="a"></div>'
+      }, 20)
+    },
+    pollMs: 15,
+    viewTimeoutMs: 200,
+    targetsTimeoutMs: 500,
+  })
+  expect(wait).toHaveBeenCalled()
+  expect(reports).toEqual([{ target: "all-projects", ok: true, detail: "/all-projects: 1 assertion(s) hold" }])
 })

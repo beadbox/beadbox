@@ -5,7 +5,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { _resetSmokeForTests, readSmokeTargets, reportSmokeView } from "../lib/smoke-targets"
+import {
+  _resetSmokeForTests,
+  clampSmokeWaitMs,
+  readSmokeTargets,
+  reportSmokeView,
+  waitSmokeTick,
+} from "../lib/smoke-targets"
 
 const ORIGINAL = process.env.BEADBOX_SMOKE_VIEWS
 let dir: string
@@ -93,4 +99,38 @@ test("a report is one JSON line the smoke can match; bad reports are dropped", (
   expect(reportSmokeView({ target: "x", ok: "yes" as unknown as boolean, detail: "" })).toBe(false)
   const lines = smokeLines()
   expect(lines).toEqual(['[smoke-view] {"target":"status-colors-gray","ok":false,"detail":"want\\nred"}'])
+})
+
+test("without a valid BEADBOX_SMOKE_VIEWS, waitSmokeTick returns false immediately and logs nothing", async () => {
+  for (const value of [undefined, "targets.json", `${file}\0x`]) {
+    if (value === undefined) delete process.env.BEADBOX_SMOKE_VIEWS
+    else process.env.BEADBOX_SMOKE_VIEWS = value
+    const started = Date.now()
+    expect(await waitSmokeTick(5_000)).toBe(false)
+    expect(Date.now() - started).toBeLessThan(200)
+  }
+  expect(smokeLines()).toEqual([])
+})
+
+test("clampSmokeWaitMs bounds finite delays to 1..5000 and defaults non-finite inputs to 1000", () => {
+  expect(clampSmokeWaitMs(0)).toBe(1)
+  expect(clampSmokeWaitMs(-10)).toBe(1)
+  expect(clampSmokeWaitMs(0.4)).toBe(1)
+  expect(clampSmokeWaitMs(25.9)).toBe(25)
+  expect(clampSmokeWaitMs(1_000)).toBe(1_000)
+  expect(clampSmokeWaitMs(5_000)).toBe(5_000)
+  expect(clampSmokeWaitMs(999_999)).toBe(5_000)
+  expect(clampSmokeWaitMs(Number.NaN)).toBe(1_000)
+  expect(clampSmokeWaitMs(Number.POSITIVE_INFINITY)).toBe(1_000)
+  expect(clampSmokeWaitMs(Number.NEGATIVE_INFINITY)).toBe(1_000)
+  expect(clampSmokeWaitMs("100")).toBe(1_000)
+  expect(clampSmokeWaitMs(undefined)).toBe(1_000)
+})
+
+test("with BEADBOX_SMOKE_VIEWS set, waitSmokeTick waits on the sidecar and returns true silently", async () => {
+  process.env.BEADBOX_SMOKE_VIEWS = file
+  const started = Date.now()
+  expect(await waitSmokeTick(25)).toBe(true)
+  expect(Date.now() - started).toBeGreaterThanOrEqual(20)
+  expect(smokeLines()).toEqual([])
 })

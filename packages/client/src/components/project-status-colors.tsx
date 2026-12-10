@@ -9,7 +9,7 @@
 // view too. Until a project's custom-status list is in, its sheet is empty:
 // a bd built-in must never flash a generated color.
 
-import { useQueries } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { rpc } from "../lib/rpc"
 import { buildStatusColorCss, resolveStatusColors } from "../lib/status-colors"
@@ -48,25 +48,26 @@ function ProjectStatusColorStyles({
   surface: string
 }) {
   const { id, databasePath } = source
-  const [colors, statuses, customs] = useQueries({
-    queries: [
-      {
-        queryKey: statusColorsQueryKey(id),
-        queryFn: async () => {
-          const result = await rpc.workspaces.getStatusColors(id)
-          return result.success ? result.colors : {}
-        },
-        staleTime: Number.POSITIVE_INFINITY,
-      },
-      {
-        queryKey: statusListQueryKey(id, databasePath),
-        queryFn: () => rpc.beads.getAvailableStatuses(databasePath),
-      },
-      {
-        queryKey: [...statusListQueryKey(id, databasePath), "custom"],
-        queryFn: () => rpc.beads.getCustomStatusList(databasePath),
-      },
-    ],
+  // Separate useQuery hooks (not useQueries) keep one observer per query so
+  // keepPreviousData preserves the project's stylesheet while databasePath
+  // normalizes from `.beads` to `.beads/beads.db` on initial All projects load.
+  const colors = useQuery({
+    queryKey: statusColorsQueryKey(id),
+    queryFn: async () => {
+      const result = await rpc.workspaces.getStatusColors(id)
+      return result.success ? result.colors : {}
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const statuses = useQuery({
+    queryKey: statusListQueryKey(id, databasePath),
+    queryFn: () => rpc.beads.getAvailableStatuses(databasePath),
+    placeholderData: keepPreviousData,
+  })
+  const customs = useQuery({
+    queryKey: [...statusListQueryKey(id, databasePath), "custom"],
+    queryFn: () => rpc.beads.getCustomStatusList(databasePath),
+    placeholderData: keepPreviousData,
   })
   const ready = customs.data !== undefined && customs.data !== null && statuses.data !== undefined
   const css = ready

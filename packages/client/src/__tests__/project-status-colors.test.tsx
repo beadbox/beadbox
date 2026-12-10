@@ -69,3 +69,48 @@ test("a project that leaves the registry drops its block", async () => {
   await waitFor(() => expect(sheet("b")).toBeNull())
   expect(sheet("a")?.textContent).toContain("rgb(255 0 0 / 0.2)")
 })
+
+test("keeps a project stylesheet populated while databasePath normalizes from .beads to .beads/beads.db", async () => {
+  let resolveStatuses!: (value: string[]) => void
+  let resolveCustoms!: (value: string[]) => void
+  const normalizedPath = "/p/b/.beads/beads.db"
+  _setRpc({
+    workspaces: {
+      getStatusColors: (id: string) => Promise.resolve({ success: true, colors: COLORS[id] ?? {} }),
+    },
+    beads: {
+      getAvailableStatuses: (dbPath: string) =>
+        dbPath === normalizedPath
+          ? new Promise<string[]>((resolve) => {
+              resolveStatuses = resolve
+            })
+          : Promise.resolve(["open", "in_progress", "closed"]),
+      getCustomStatusList: (dbPath: string) =>
+        dbPath === normalizedPath
+          ? new Promise<string[]>((resolve) => {
+              resolveCustoms = resolve
+            })
+          : Promise.resolve([]),
+    },
+  } as unknown as RemoteApi)
+
+  const client = new QueryClient()
+  const ui = (databasePath: string) => (
+    <QueryClientProvider client={client}>
+      <ProjectStatusColors sources={[{ id: "b", databasePath }]} />
+    </QueryClientProvider>
+  )
+  const view = render(ui("/p/b/.beads"))
+  await waitFor(() => expect(sheet("b")?.textContent).toContain("rgb(0 0 255 / 0.2)"))
+
+  // AllProjectsPage normalizes workspace.databasePath to .beads/beads.db on the
+  // same render that mounts the project's rows. The stylesheet must stay
+  // populated while the normalized-path queries are in flight.
+  view.rerender(ui(normalizedPath))
+  expect(sheet("b")?.textContent).toContain("rgb(0 0 255 / 0.2)")
+
+  resolveStatuses(["open", "in_progress", "closed", "review"])
+  resolveCustoms(["review"])
+  await waitFor(() => expect(sheet("b")?.textContent).toContain('[data-status="review"]'))
+  expect(sheet("b")?.textContent).toContain("rgb(0 0 255 / 0.2)")
+})

@@ -21,7 +21,32 @@ export interface SmokeProbeOptions {
   root?: ParentNode
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+// Poll with sidecar-paced waits, not only browser timers: macOS/WebKit can
+// throttle window.setTimeout heavily in an occluded smoke window (beadbox-v8q).
+// Racing against a local setTimeout keeps older sidecars working and avoids
+// spinning when wait returns false (smoke disabled).
+async function waitTick(ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const local = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+  })
+  try {
+    const sidecarWait = rpc.smoke?.wait
+    if (typeof sidecarWait !== "function") {
+      await local
+      return
+    }
+    const paced = Promise.resolve()
+      .then(() => sidecarWait(ms))
+      .then(
+        (ok) => (ok ? true : local.then(() => false)),
+        () => local.then(() => false),
+      )
+    await Promise.race([local, paced])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** The first failing assertion, or null when every assertion holds. */
 export function checkAssertions(target: Target, root: ParentNode = document): string | null {
@@ -50,13 +75,16 @@ async function probeTarget(target: Target, opts: Required<Omit<SmokeProbeOptions
   await opts.navigate(target.route)
   const deadline = Date.now() + opts.viewTimeoutMs
   let failure: string | null = `view did not render ${target.waitFor}`
-  // Poll with timers, not animation frames: the smoke's window is hidden.
+  // Poll with sidecar-paced ticks (not rAF or bare setTimeout): the smoke's
+  // window can be occluded, where WebKit throttles DOM timers.
   while (Date.now() < deadline) {
     if (opts.root.querySelector(target.waitFor)) {
       failure = checkAssertions(target, opts.root)
       if (failure === null) break
     }
-    await sleep(opts.pollMs)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) break
+    await waitTick(Math.min(opts.pollMs, remaining))
   }
   const ok = failure === null
   const detail = ok ? `${target.route}: ${target.assertions.length} assertion(s) hold` : `${target.route}: ${failure}`
@@ -81,7 +109,9 @@ export async function runSmokeProbe(options: SmokeProbeOptions): Promise<void> {
   if (!result.enabled) return
   const deadline = Date.now() + opts.targetsTimeoutMs
   while (result.enabled && result.targets === null && Date.now() < deadline) {
-    await sleep(opts.pollMs)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) break
+    await waitTick(Math.min(opts.pollMs, remaining))
     result = await rpc.smoke.getTargets().catch(() => result)
   }
   if (!result.enabled || !result.targets) return
