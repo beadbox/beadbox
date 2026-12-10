@@ -11,6 +11,25 @@ export interface RowGeometry {
   rowHeight: number
   // Drawn [x1, x2] of the bar in each line (null: the line has no bar).
   bars: Array<[number, number] | null>
+  // Optional per-row heights for wrapped titles; when omitted, every row is rowHeight.
+  rowHeights?: number[]
+}
+
+function buildRowTops(geo: RowGeometry): number[] | undefined {
+  if (!geo.rowHeights) return undefined
+  const n = geo.bars.length
+  const tops = new Array<number>(n + 1)
+  tops[0] = 0
+  for (let i = 0; i < n; i++) tops[i + 1] = tops[i] + (geo.rowHeights[i] ?? geo.rowHeight)
+  return tops
+}
+
+function rowTop(row: number, geo: RowGeometry, tops?: number[]): number {
+  return tops ? tops[row] : row * geo.rowHeight
+}
+
+function rowHeightOf(row: number, geo: RowGeometry, tops?: number[]): number {
+  return tops ? tops[row + 1] - tops[row] : geo.rowHeight
 }
 
 export interface ConnectorEdge {
@@ -54,13 +73,16 @@ export class TakenX {
 // lines was 4,000 inserts). Row r is claimed when firstRow <= r and
 // r * rowHeight < bottom: the rows the previous per-line fill covered.
 export class TakenVerticals {
-  private readonly buckets = new Map<number, Array<{ x: number; firstRow: number; bottom: number }>>()
+  private readonly buckets = new Map<number, Array<{ x: number; top: number; bottom: number }>>()
 
-  constructor(private readonly rowHeight: number) {}
+  constructor(
+    private readonly rowHeight: number,
+    private readonly rowTops?: number[],
+  ) {}
 
   add(x: number, top: number, bottom: number): void {
     const key = Math.floor(x)
-    const entry = { x, firstRow: Math.floor(top / this.rowHeight), bottom }
+    const entry = { x, top, bottom }
     const bucket = this.buckets.get(key)
     if (bucket) bucket.push(entry)
     else this.buckets.set(key, [entry])
@@ -68,11 +90,13 @@ export class TakenVerticals {
 
   nearOnRow(row: number, x: number): boolean {
     const key = Math.floor(x)
+    const rTop = this.rowTops ? this.rowTops[row] : row * this.rowHeight
+    const rBottom = this.rowTops ? this.rowTops[row + 1] : (row + 1) * this.rowHeight
     for (let k = key - 1; k <= key + 1; k++) {
       const bucket = this.buckets.get(k)
       if (!bucket) continue
       for (const v of bucket) {
-        if (Math.abs(v.x - x) < 1 && v.firstRow <= row && row * this.rowHeight < v.bottom) return true
+        if (Math.abs(v.x - x) < 1 && v.top < rBottom && rTop < v.bottom) return true
       }
     }
     return false
@@ -92,8 +116,8 @@ function clearBetween(x: number, a: number, b: number, geo: RowGeometry): boolea
   return true
 }
 
-function mid(row: number, geo: RowGeometry): number {
-  return row * geo.rowHeight + geo.rowHeight / 2
+function mid(row: number, geo: RowGeometry, tops?: number[]): number {
+  return rowTop(row, geo, tops) + rowHeightOf(row, geo, tops) / 2
 }
 
 // Drop points that do not change direction, so each segment is maximal.
@@ -127,6 +151,8 @@ export interface RouteOptions {
   // Horizontal runs other connectors make along each row boundary (keyed by
   // the boundary's y), so a staircase can avoid crowding one (design D2b).
   boundaryRuns?: Map<number, BoundaryRuns>
+  // Precomputed cumulative row top coordinates for variable row heights.
+  rowTops?: number[]
 }
 
 // Candidate x positions for the vertical run between rows a and b: near the
@@ -164,13 +190,14 @@ export function routeConnector(edge: ConnectorEdge, geo: RowGeometry, opts: Rout
   const from = geo.bars[edge.fromRow]
   const to = geo.bars[edge.toRow]
   if (!from || !to || edge.fromRow === edge.toRow) return []
+  const tops = opts.rowTops ?? buildRowTops(geo)
   const stubOut = opts.stubOut ?? STUB
   const stubIn = opts.stubIn ?? STUB
   const taken = opts.takenX instanceof TakenX ? opts.takenX : TakenX.from(opts.takenX ?? [])
   const fromX = from[1]
   const toX = to[0]
-  const yA = mid(edge.fromRow, geo) + (opts.yOut ?? 0)
-  const yB = mid(edge.toRow, geo) + (opts.yIn ?? 0)
+  const yA = mid(edge.fromRow, geo, tops) + (opts.yOut ?? 0)
+  const yB = mid(edge.toRow, geo, tops) + (opts.yIn ?? 0)
   // Is a vertical at x clear of every bar between the two? Each test walks
   // every line in between, and the gap path and the single-vertical fallback
   // test mostly the same xs, so a long connector would pay twice (beadbox-6iy).
@@ -198,8 +225,8 @@ export function routeConnector(edge: ConnectorEdge, geo: RowGeometry, opts: Rout
 
   // Path along the gaps between rows.
   const down = edge.toRow > edge.fromRow
-  const boundaryA = (down ? edge.fromRow + 1 : edge.fromRow) * geo.rowHeight
-  const boundaryB = (down ? edge.toRow : edge.toRow + 1) * geo.rowHeight
+  const boundaryA = rowTop(down ? edge.fromRow + 1 : edge.fromRow, geo, tops)
+  const boundaryB = rowTop(down ? edge.toRow : edge.toRow + 1, geo, tops)
   // Step the exit right / the entry left off verticals other connectors use;
   // either way it stays beside its own bar.
   const isTaken = (x: number) => taken.near(x)
@@ -228,6 +255,7 @@ export function routeConnector(edge: ConnectorEdge, geo: RowGeometry, opts: Rout
     entryX,
     (row, x) => (opts.takenByRow?.nearOnRow(row, x) ? SHARED_COST : 0),
     (y, lo, hi) => crowdCost(opts.boundaryRuns?.get(y), lo, hi),
+    tops,
   )
   if (steps === null) {
     // Over the work budget: one vertical run through every line between the
@@ -348,6 +376,7 @@ function staircase(
   entryX: number,
   crossCost: (row: number, x: number) => number,
   runCost: (boundaryY: number, lo: number, hi: number) => number,
+  tops?: number[],
 ): Array<{ x: number; from: number; to: number }> | null {
   // Decided before any candidate is built: a long span never fits the budget,
   // and building its ~10-per-line candidates was itself the cost.
@@ -356,7 +385,7 @@ function staircase(
   const rows: number[] = []
   for (let r = edge.fromRow + (down ? 1 : -1); r !== edge.toRow; r += down ? 1 : -1) rows.push(r)
   if (rows.length === 0) return []
-  const boundary = (i: number) => (down ? edge.fromRow + 1 + i : edge.fromRow - i) * geo.rowHeight
+  const boundary = (i: number) => rowTop(down ? edge.fromRow + 1 + i : edge.fromRow - i, geo, tops)
 
   const seeds = [exitX, entryX]
   for (const r of rows) {
@@ -389,7 +418,7 @@ function staircase(
         }
       }
       if (bestFrom < 0) continue
-      next[to] = best + geo.rowHeight + crossCost(row, xs[to])
+      next[to] = best + rowHeightOf(row, geo, tops) + crossCost(row, xs[to])
       via[to] = bestFrom
     }
     choice.push(via)
@@ -429,13 +458,16 @@ const BOUNDARY_MAX = 6 // a row boundary has 7px of free space on each side
 
 type Segment = { a: Point; b: Point; path: number }
 
-function horizontalOnBoundary(p: Point, q: Point, rowHeight: number): boolean {
-  return p[1] === q[1] && p[1] % rowHeight === 0
+function horizontalOnBoundary(p: Point, q: Point, rowHeight: number, boundarySet?: Set<number>): boolean {
+  if (p[1] !== q[1]) return false
+  return boundarySet ? boundarySet.has(p[1]) : p[1] % rowHeight === 0
 }
 
 // Routes every edge, giving connectors that share a bar edge, a vertical x or
 // a stretch of row boundary their own lane.
 export function routeConnectors(edges: ConnectorEdge[], geo: RowGeometry): Point[][] {
+  const tops = buildRowTops(geo)
+  const boundarySet = tops ? new Set(tops) : undefined
   const outRank = new Map<number, number>()
   const inRank = new Map<number, number>()
   const order = edges.map((e, i) => ({ e, i })).sort((p, q) => p.e.toRow - q.e.toRow || p.e.fromRow - q.e.fromRow)
@@ -448,7 +480,7 @@ export function routeConnectors(edges: ConnectorEdge[], geo: RowGeometry): Point
     ranks.set(i, { out: o, in: n })
   }
   const takenX = new TakenX()
-  const takenByRow = new TakenVerticals(geo.rowHeight)
+  const takenByRow = new TakenVerticals(geo.rowHeight, tops)
   const boundaryRuns = new Map<number, BoundaryRuns>()
   // A vertical ending on a boundary also claims the lane margin past it: the
   // post-pass below may shift a neighbour's run along that boundary by up to
@@ -467,10 +499,11 @@ export function routeConnectors(edges: ConnectorEdge[], geo: RowGeometry): Point
       takenX,
       takenByRow,
       boundaryRuns,
+      rowTops: tops,
     })
     for (let k = 0; k + 1 < path.length; k++) {
       const [a, b] = [path[k], path[k + 1]]
-      if (horizontalOnBoundary(a, b, geo.rowHeight)) {
+      if (horizontalOnBoundary(a, b, geo.rowHeight, boundarySet)) {
         let runs = boundaryRuns.get(a[1])
         if (!runs) {
           runs = new BoundaryRuns()
@@ -490,7 +523,7 @@ export function routeConnectors(edges: ConnectorEdge[], geo: RowGeometry): Point
   paths.forEach((path, p) => {
     for (let k = 0; k + 1 < path.length; k++) {
       const [a, b] = [path[k], path[k + 1]]
-      if (!horizontalOnBoundary(a, b, geo.rowHeight)) continue
+      if (!horizontalOnBoundary(a, b, geo.rowHeight, boundarySet)) continue
       const list = byY.get(a[1]) ?? []
       list.push({ path: p, k, lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]) })
       byY.set(a[1], list)

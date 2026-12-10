@@ -295,6 +295,47 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
 
   const lines = useMemo(() => flatten(model.sections, collapsed), [model.sections, collapsed])
   const structure = useMemo(() => sectionStructure(model.sections), [model.sections])
+  // beadbox-ekt: measure wrapped title row heights so SVG bars and connectors
+  // stay vertically aligned with each multi-line row (1-line rows stay ROW_H).
+  const [rowHeights, setRowHeights] = useState<number[]>([])
+  const measureRowsRef = useRef<() => void>(() => {})
+  measureRowsRef.current = () => {
+    const container = titlesRef.current
+    if (!container) return
+    const els = container.querySelectorAll<HTMLElement>("[data-gantt-line]")
+    if (els.length === 0) return
+    const next: number[] = []
+    for (const el of els) {
+      const h = el.getBoundingClientRect().height
+      next.push(h > 0 ? Math.max(ROW_H, h) : ROW_H)
+    }
+    setRowHeights((prev) =>
+      prev.length === next.length && prev.every((v, i) => Math.abs(v - next[i]) < 0.1)
+        ? prev
+        : next,
+    )
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever visible lines or title column width change
+  useLayoutEffect(() => {
+    measureRowsRef.current()
+  }, [lines, titleW])
+  useEffect(() => {
+    const el = titlesRef.current
+    if (!el) return
+    let cancelled = false
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => measureRowsRef.current()) : null
+    observer?.observe(el)
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) measureRowsRef.current()
+      })
+    }
+    return () => {
+      cancelled = true
+      observer?.disconnect()
+    }
+  }, [])
 
   // Every zoom change but Fit lands with now at 75% of the view (PR #53);
   // when now is not on the timeline, +/- keep the centre instead.
@@ -418,9 +459,14 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
   const unit = tickUnit(scale)
   const x = (t: number) => (t - domain.start) * scale
   const timelineW = Math.max(x(domain.end), viewWidth)
-  const height = lines.length * ROW_H
+  const hasMeasuredHeights = rowHeights.length === lines.length
+  const heights = hasMeasuredHeights ? rowHeights : lines.map(() => ROW_H)
+  const rowTops = new Array<number>(lines.length + 1)
+  rowTops[0] = 0
+  for (let i = 0; i < lines.length; i++) rowTops[i + 1] = rowTops[i] + heights[i]
+  const height = rowTops[lines.length]
 
-  const midY = (i: number) => i * ROW_H + ROW_H / 2
+  const midY = (i: number) => rowTops[i] + heights[i] / 2
   // Drawn horizontal extent of each line's bar: the obstacles connectors route around.
   const drawn = (bar: GanttBar, minWidth: number): [number, number] => [
     x(bar.start),
@@ -469,7 +515,7 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
   }
   const connectors = routeConnectors(
     links.map(({ fromLine, toLine }) => ({ fromRow: fromLine, toRow: toLine })),
-    { rowHeight: ROW_H, bars: obstacles },
+    { rowHeight: ROW_H, rowHeights: hasMeasuredHeights ? heights : undefined, bars: obstacles },
   )
   // While links across epics are drawn, their dots would say the same thing twice.
   const markerShown = (beadId: string, m: GanttMarker) =>
@@ -562,12 +608,20 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
                   type="button"
                   onClick={() => toggle(line.section.id)}
                   aria-expanded={!line.collapsed}
-                  className="flex w-full items-center gap-1 text-left text-sm font-semibold hover:bg-accent/50"
-                  style={{ height: ROW_H, paddingLeft: 4 + line.section.depth * 16 }}
+                  title={line.section.title}
+                  className="flex w-full items-start gap-1 py-[3px] pr-2 text-left text-sm leading-5 font-semibold hover:bg-accent/50"
+                  style={{ minHeight: ROW_H, paddingLeft: 4 + Math.min(line.section.depth, 4) * 12 }}
+                  data-gantt-line=""
                   data-testid="gantt-section"
                 >
-                  {line.collapsed ? <ChevronRight className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
-                  <span className="truncate">{line.section.title}</span>
+                  {line.collapsed ? (
+                    <ChevronRight className="h-3.5 w-3.5 mt-[3px] shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 mt-[3px] shrink-0" />
+                  )}
+                  <span data-gantt-title="" className="bead-title-text flex-1">
+                    {line.section.title}
+                  </span>
                 </button>
               ) : (
                 <button
@@ -575,12 +629,20 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
                   type="button"
                   onClick={() => onOpenBead(line.row.bead.id)}
                   title={`${line.row.bead.id}: ${line.row.bead.title}`}
-                  className="flex w-full items-center gap-2 text-left text-sm hover:bg-accent/50 hover:underline"
-                  style={{ height: ROW_H, paddingLeft: 8 + line.indent * 16 }}
+                  className="flex w-full flex-wrap items-start gap-x-2 gap-y-0.5 py-[3px] pr-2 text-left text-sm leading-5 hover:bg-accent/50 hover:underline"
+                  style={{ minHeight: ROW_H, paddingLeft: 8 + Math.min(line.indent, 4) * 12 }}
+                  data-gantt-line=""
                   data-testid="gantt-row-title"
                 >
-                  <span className="font-mono text-[10px] text-muted-foreground shrink-0">{line.row.bead.id}</span>
-                  <span className="truncate">{line.row.bead.title}</span>
+                  <span className="font-mono text-[10px] leading-5 text-muted-foreground shrink-0">
+                    {line.row.bead.id}
+                  </span>
+                  <span
+                    data-gantt-title=""
+                    className="bead-title-text flex-[1_1_180px] min-w-[min(100%,180px)]"
+                  >
+                    {line.row.bead.title}
+                  </span>
                 </button>
               ),
             )}

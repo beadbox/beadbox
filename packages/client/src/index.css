@@ -225,11 +225,26 @@
   container-type: inline-size;
 }
 
+/* beadbox-ekt (GH #84): 3-line clamp with CJK- and token-safe wrapping.
+   Short titles stay 1 line (unchanged row height); long Latin, CJK and mixed
+   titles wrap up to 3 lines with the full title on hover via native title. */
+.bead-title-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .bead-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
 }
 
 .bead-row-header {
@@ -237,7 +252,8 @@
 }
 
 .bead-row-title {
-  flex: 1;
+  flex: 1 1 13rem;
+  min-width: min(100%, 13rem);
   text-align: left;
 }
 
@@ -253,34 +269,96 @@
   order: 99;
 }
 
-@container (max-width: 864px) {
+.bead-row-rig {
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bead-row-assignee {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 960px) {
   .bead-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem 0.5rem;
   }
-  /* Row 1: ID, then badges right-aligned */
+  /* Row 1: Select + size/indicators + ID, then badges right-aligned */
   .bead-row-id { order: 1; }
   .bead-row-type { order: 2; margin-left: auto; }
   .bead-row-status { order: 3; }
   .bead-row-priority { order: 4; }
-  /* Use assignee as line break */
+  .bead-row-rig { order: 4; }
+  /* Use assignee as line break (reset wide max-width so flex-basis: 100% spans the full row) */
   .bead-row-assignee {
     order: 5;
     flex-basis: 100%;
+    max-width: none;
     height: 0;
     margin: 0;
     overflow: hidden;
   }
-  /* Row 2: Title + Delete */
+  /* Row 2: Title (guaranteed readable minimum width) + hover actions */
   .bead-row-title {
     order: 6;
-    flex: 1;
+    flex: 1 1 12rem;
+    min-width: min(100%, 12rem);
   }
-  .bead-row-archive { order: 7; }
+  .bead-row-archive { order: 7; margin-left: auto; }
   .bead-row-delete { order: 8; }
   .bead-row-header { display: none; }
+}
+
+/* Epic row responsive container queries (tree and grouped views) */
+.epic-row-card {
+  container-type: inline-size;
+}
+
+.epic-row-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.epic-row-title {
+  flex: 1 1 12rem;
+  min-width: min(100%, 12rem);
+}
+
+@container (max-width: 760px) {
+  .epic-row-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .epic-row-chevron {
+    order: 1;
+    margin-top: 0.125rem;
+  }
+  .epic-row-title {
+    order: 2;
+    flex: 1 1 calc(100% - 2.25rem);
+    min-width: min(100%, 12rem);
+  }
+  .epic-row-id {
+    order: 3;
+    padding-left: 1.75rem;
+  }
+  .epic-row-id > span {
+    width: auto;
+    min-width: 0;
+  }
+  .epic-row-meta {
+    order: 4;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
 }
 
 /* Responsive priority pill labels */

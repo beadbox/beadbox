@@ -430,3 +430,56 @@ describe("routeConnector — long connectors stay bounded", () => {
     expect(verticals).toBeGreaterThan(1) // stepped, not a single vertical run
   })
 })
+
+describe("routeConnectors — variable rowHeights for wrapped Gantt titles (beadbox-ekt)", () => {
+  const topsOf = (heights: number[]) => {
+    const tops = [0]
+    for (const h of heights) tops.push(tops[tops.length - 1] + h)
+    return tops
+  }
+
+  function entersVarBar(a: Point, b: Point, bar: [number, number], top: number, height: number): boolean {
+    const midY = top + height / 2
+    const barTop = midY - BAR_H / 2
+    const barBottom = midY + BAR_H / 2
+    const [x1, x2] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])]
+    const [y1, y2] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])]
+    const xOverlap = Math.min(x2, bar[1]) - Math.max(x1, bar[0])
+    const yOverlap = Math.min(y2, barBottom) - Math.max(y1, barTop)
+    if (a[1] === b[1]) return a[1] > barTop && a[1] < barBottom && xOverlap > 0
+    return a[0] > bar[0] && a[0] < bar[1] && yOverlap > 0
+  }
+
+  test("connectors anchor to variable row centres and route along actual row boundaries", () => {
+    const rowHeights = [28, 68, 48, 28]
+    const tops = topsOf(rowHeights)
+    const bars: Array<[number, number] | null> = [
+      [0, 200],
+      [50, 300],
+      [40, 250],
+      [100, 220],
+    ]
+    const g: RowGeometry = { rowHeight: ROW_H, rowHeights, bars }
+    const edges = [
+      { fromRow: 0, toRow: 1 },
+      { fromRow: 1, toRow: 3 },
+      { fromRow: 2, toRow: 0 },
+    ]
+    const paths = routeConnectors(edges, g)
+    expect(paths).toHaveLength(3)
+    paths.forEach((path, i) => {
+      const { fromRow, toRow } = edges[i]
+      const midFrom = tops[fromRow] + rowHeights[fromRow] / 2
+      const midTo = tops[toRow] + rowHeights[toRow] / 2
+      expect(Math.abs(path[0][1] - midFrom)).toBeLessThan(BAR_H / 2)
+      expect(Math.abs(path[path.length - 1][1] - midTo)).toBeLessThan(BAR_H / 2)
+      for (let k = 0; k + 1 < path.length; k++) {
+        bars.forEach((bar, r) => {
+          if (bar) expect(entersVarBar(path[k], path[k + 1], bar, tops[r], rowHeights[r])).toBe(false)
+        })
+      }
+    })
+    // Overlapping bars on rows 0 and 1 route along boundary y = 28 (top of row 1).
+    expect(paths[0].some(([, y]) => y === tops[1])).toBe(true)
+  })
+})

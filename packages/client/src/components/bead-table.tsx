@@ -336,7 +336,7 @@ const BeadRowContent = memo(function BeadRowContent({
   const isSelected = selectedIds?.has(rowKey) ?? false
   const isExpanded = expandedBeads?.has(rowKey) ?? false
   const borderColor = depthBorderColors[Math.min(depth, depthBorderColors.length - 1)]
-  const indentPadding = depth > 0 ? `${depth * 16}px` : undefined
+  const indentPadding = depth > 0 ? `${Math.min(depth, 4) * 16}px` : undefined
 
   return (
     <>
@@ -531,98 +531,106 @@ const BeadRowContent = memo(function BeadRowContent({
         )}
 
         {/* Row 2: title + dependency chip + status + priority + assignee */}
-        <div className="bead-row-title flex-1 text-left min-w-0 flex items-center gap-2 overflow-hidden">
+        <div className="bead-row-title text-left flex items-start gap-2">
           {unreadReason ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-blue-400" />
+                <span className="shrink-0 w-1.5 h-1.5 mt-[0.55rem] rounded-full bg-blue-400" />
               </TooltipTrigger>
               <TooltipContent>{unreadReason}</TooltipContent>
             </Tooltip>
           ) : (
-            <span className="shrink-0 w-1.5 h-1.5" />
+            <span className="shrink-0 w-1.5 h-1.5 mt-[0.55rem]" />
           )}
-          <span className="font-medium text-foreground/70 truncate min-w-[80px]">{bead.title}</span>
-          {source && (
+          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
-              title={source.name}
-              data-testid="project-badge"
-              className="max-w-40 shrink-0 truncate rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+              data-bead-title=""
+              title={bead.title}
+              className="bead-title-text font-medium text-foreground/70"
             >
-              {source.name}
+              {bead.title}
             </span>
-          )}
-          {(bead as Bead & { gate?: GateInfo }).gate && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  data-testid="gate-chip"
-                  className={cn(
-                    "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0",
-                    (bead as Bead & { gate?: GateInfo }).gate!.status === "closed"
-                      ? "bg-emerald-500/15 text-emerald-400"
-                      : "bg-amber-500/15 text-amber-400",
-                  )}
-                >
-                  <ShieldCheck className="h-3 w-3" />
-                  {(bead as Bead & { gate?: GateInfo }).gate!.type}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                {(bead as Bead & { gate?: GateInfo }).gate!.status === "closed"
-                  ? "Gate resolved"
-                  : "Gate pending"}{" "}
-                ({(bead as Bead & { gate?: GateInfo }).gate!.id})
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {bead.type === "gate" && bead.status !== "closed" && bead.gateWait?.deadline && (
-            <span
-              className="text-[10px] text-muted-foreground/70 shrink-0"
-              data-testid="gate-deadline"
-            >
-              {deadline}
-            </span>
-          )}
-          {bead.orphanedFromEpic && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted/40 text-muted-foreground/60 border border-muted-foreground/20 shrink-0">
-                  <Ghost className="h-3 w-3" />
-                  {bead.orphanedFromEpic.title}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                Parent epic is closed or archived: {bead.orphanedFromEpic.id}
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {bead.blockedBy && bead.blockedBy.length > 0 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-500/10 text-slate-400 border border-slate-500/20 min-w-0 max-w-[200px] truncate">
-                  after{" "}
-                  {bead.blockedBy
-                    .map((dep) => {
-                      const depParts = dep.id.split(".")
-                      const beadParts = bead.id.split(".")
-                      if (
-                        depParts.length > 1 &&
-                        beadParts.length > 1 &&
-                        depParts[0] === beadParts[0]
-                      ) {
-                        return "." + depParts.slice(1).join(".")
-                      }
-                      return dep.id
-                    })
-                    .join(", ")}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                Blocked by {bead.blockedBy.map((dep) => dep.id).join(", ")}
-              </TooltipContent>
-            </Tooltip>
-          )}
+            {source && (
+              <span
+                title={source.name}
+                data-testid="project-badge"
+                className="max-w-40 min-w-0 shrink truncate rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+              >
+                {source.name}
+              </span>
+            )}
+            {(bead as Bead & { gate?: GateInfo }).gate && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    data-testid="gate-chip"
+                    className={cn(
+                      "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0",
+                      (bead as Bead & { gate?: GateInfo }).gate!.status === "closed"
+                        ? "bg-emerald-500/15 text-emerald-400"
+                        : "bg-amber-500/15 text-amber-400",
+                    )}
+                  >
+                    <ShieldCheck className="h-3 w-3" />
+                    {(bead as Bead & { gate?: GateInfo }).gate!.type}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {(bead as Bead & { gate?: GateInfo }).gate!.status === "closed"
+                    ? "Gate resolved"
+                    : "Gate pending"}{" "}
+                  ({(bead as Bead & { gate?: GateInfo }).gate!.id})
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {bead.type === "gate" && bead.status !== "closed" && bead.gateWait?.deadline && (
+              <span
+                className="text-[10px] text-muted-foreground/70 shrink-0"
+                data-testid="gate-deadline"
+              >
+                {deadline}
+              </span>
+            )}
+            {bead.orphanedFromEpic && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-muted/40 text-muted-foreground/60 border border-muted-foreground/20 min-w-0 max-w-[180px] truncate">
+                    <Ghost className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{bead.orphanedFromEpic.title}</span>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Parent epic is closed or archived: {bead.orphanedFromEpic.id}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {bead.blockedBy && bead.blockedBy.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-500/10 text-slate-400 border border-slate-500/20 min-w-0 max-w-[200px] truncate">
+                    after{" "}
+                    {bead.blockedBy
+                      .map((dep) => {
+                        const depParts = dep.id.split(".")
+                        const beadParts = bead.id.split(".")
+                        if (
+                          depParts.length > 1 &&
+                          beadParts.length > 1 &&
+                          depParts[0] === beadParts[0]
+                        ) {
+                          return "." + depParts.slice(1).join(".")
+                        }
+                        return dep.id
+                      })
+                      .join(", ")}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Blocked by {bead.blockedBy.map((dep) => dep.id).join(", ")}
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </div>
         </div>
         <div className="bead-row-status shrink-0">
           <PillBadge config={getStatusConfig(bead.status)} status={bead.status} />
@@ -631,11 +639,14 @@ const BeadRowContent = memo(function BeadRowContent({
           <PillBadge config={priorityConfig[bead.priority]} />
         </div>
         {bead.rigName && (
-          <div className="bead-row-rig shrink-0">
+          <div className="bead-row-rig shrink-0" title={bead.rigName}>
             <span className="text-xs text-muted-foreground/60 font-mono">{bead.rigName}</span>
           </div>
         )}
-        <div className="bead-row-assignee shrink-0 text-muted-foreground text-sm">
+        <div
+          className="bead-row-assignee shrink-0 text-muted-foreground text-sm"
+          title={bead.assignee || undefined}
+        >
           {bead.assignee || (
             <Tooltip>
               <TooltipTrigger asChild>
