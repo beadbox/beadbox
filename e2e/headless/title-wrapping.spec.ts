@@ -77,6 +77,50 @@ async function resizeListPaneTo(page: Page, targetWidth: number) {
     .toBeLessThanOrEqual(targetWidth + 40)
 }
 
+async function resizeTableContainerTo(page: Page, tableContainer: Locator, targetWidth: number) {
+  const handle = page.locator('[data-slot="resizable-handle"]').first()
+  await expect(handle).toBeVisible()
+  await expect(tableContainer).toBeVisible()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tableBox = (await tableContainer.boundingBox())!
+    const handleBox = (await handle.boundingBox())!
+    const delta = targetWidth - tableBox.width
+    if (Math.abs(delta) <= 20) break
+    const cx = handleBox.x + handleBox.width / 2
+    const cy = handleBox.y + handleBox.height / 2
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + delta, cy, { steps: 12 })
+    await page.mouse.up()
+  }
+  await expect
+    .poll(async () => Math.round((await tableContainer.boundingBox())?.width ?? 0))
+    .toBeGreaterThanOrEqual(targetWidth - 30)
+  await expect
+    .poll(async () => Math.round((await tableContainer.boundingBox())?.width ?? 0))
+    .toBeLessThanOrEqual(targetWidth + 30)
+}
+
+async function assertWideSingleRowBadges(row: Locator, titleLocator: Locator, label: string) {
+  const flexWrap = await row.evaluate((el) => getComputedStyle(el).flexWrap)
+  expect(flexWrap, `${label}: wide .bead-row stays nowrap`).toBe("nowrap")
+  const overflow = await row.evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(overflow, `${label}: no horizontal overflow`).toBeLessThanOrEqual(2)
+  const titleBox = (await titleLocator.boundingBox())!
+  const statusBox = (await row.locator(".bead-row-status").boundingBox())!
+  const priorityBox = (await row.locator(".bead-row-priority").boundingBox())!
+  const assigneeBox = (await row.locator(".bead-row-assignee").boundingBox())!
+  // Status, priority and assignee stay to the right of the title on the same row (never drop under headers).
+  expect(statusBox.x, `${label}: status right of title`).toBeGreaterThan(titleBox.x + titleBox.width - 2)
+  expect(priorityBox.x, `${label}: priority right of status`).toBeGreaterThan(statusBox.x)
+  expect(assigneeBox.x, `${label}: assignee right of priority`).toBeGreaterThan(priorityBox.x)
+  const statusCenterY = statusBox.y + statusBox.height / 2
+  const priorityCenterY = priorityBox.y + priorityBox.height / 2
+  const assigneeCenterY = assigneeBox.y + assigneeBox.height / 2
+  expect(Math.abs(priorityCenterY - statusCenterY), `${label}: status/priority aligned`).toBeLessThanOrEqual(3)
+  expect(Math.abs(assigneeCenterY - statusCenterY), `${label}: status/assignee aligned`).toBeLessThanOrEqual(3)
+}
+
 test("long Latin, CJK and 3-level nested titles wrap with readable width across tree, grouped and Chart views", async ({
   page,
   workspace: ws,
@@ -96,7 +140,7 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     const longLatin = make(LONG_LATIN_TITLE, [`--parent=${baseEpic.id}`])
     const longCjk = make(LONG_CJK_TITLE, [`--parent=${baseEpic.id}`])
     ws.bd(["update", shortBead.id, "--estimate=45"])
-    ws.bd(["update", longLatin.id, "--estimate=60"])
+    ws.bd(["update", longLatin.id, "--estimate=60", "--assignee=alexander-longname"])
     ws.bd(["update", longCjk.id, "--estimate=180"])
 
     // 3-level nested epic chain -> child task with 3 labels + dependency chip + size badge.
@@ -203,6 +247,80 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     // Scroll long Latin, CJK and short rows into view for a second narrow-pane screenshot.
     await shortRow.scrollIntoViewIfNeeded()
     await saveScreenshot(page, "tree-narrow-420-rows.png")
+
+    // ── 2b. Wide list layouts (~900px in 865-960px band, and ~1100px) ─────
+    // Outcome 5 + LEAD READ bc4280c: above 864px the table header stays visible,
+    // short-title rows keep their single-row height (~46px, never doubled to 83px),
+    // status/priority/assignee stay on the title line (nowrap), and long titles
+    // still wrap with >= 180px readable width.
+    const baseTableContainer = page.locator(`[data-item-id="${baseEpic.id}"] .bead-table-container`).first()
+    const baseTableHeader = baseTableContainer.locator(".bead-row-header").first()
+
+    await page.setViewportSize({ width: 1680, height: 800 })
+    await resizeTableContainerTo(page, baseTableContainer, 900)
+    const width900 = Math.round((await baseTableContainer.boundingBox())!.width)
+    await expect(baseTableHeader, `header visible at ${width900}px`).toBeVisible()
+
+    const shortTitle900 = await measureTitle(shortRow.getByText(SHORT_TITLE, { exact: true }))
+    const shortRowHeight900 = (await shortRow.boundingBox())!.height
+    console.log(
+      `[metrics] wide @${width900}px short rowHeight=${Math.round(shortRowHeight900)}px titleHeight=${Math.round(shortTitle900.box.height)}px`,
+    )
+    expect(shortRowHeight900, `short row stays single-row wide height at ${width900}px`).toBeLessThanOrEqual(52)
+    expect(shortTitle900.box.height).toBeLessThanOrEqual(shortTitle900.lineHeight * 1.45)
+    await assertWideSingleRowBadges(shortRow, shortRow.getByText(SHORT_TITLE, { exact: true }), `short @${width900}px`)
+
+    for (const [label, row, expectedTitle] of [
+      [`long Latin @${width900}px`, latinRow, LONG_LATIN_TITLE],
+      [`long CJK @${width900}px`, cjkRow, LONG_CJK_TITLE],
+    ] as const) {
+      const titleLoc = row.getByText(expectedTitle, { exact: true })
+      const m = await measureTitle(titleLoc)
+      console.log(
+        `[metrics] ${label}: width=${Math.round(m.box.width)}px height=${Math.round(m.box.height)}px ws=${m.whiteSpace}`,
+      )
+      expect(m.whiteSpace, `${label}: white-space`).not.toBe("nowrap")
+      expect(m.box.width, `${label}: title width`).toBeGreaterThanOrEqual(MIN_READABLE_TITLE_WIDTH)
+      expect(m.box.height, `${label}: wraps to 2+ lines`).toBeGreaterThan(shortTitle900.box.height * 1.4)
+      await assertWideSingleRowBadges(row, titleLoc, label)
+    }
+    await shortRow.scrollIntoViewIfNeeded()
+    await saveScreenshot(page, "tree-wide-900.png")
+
+    await page.setViewportSize({ width: 1760, height: 800 })
+    await resizeTableContainerTo(page, baseTableContainer, 1100)
+    const width1100 = Math.round((await baseTableContainer.boundingBox())!.width)
+    await expect(baseTableHeader, `header visible at ${width1100}px`).toBeVisible()
+
+    const shortTitle1100 = await measureTitle(shortRow.getByText(SHORT_TITLE, { exact: true }))
+    const shortRowHeight1100 = (await shortRow.boundingBox())!.height
+    console.log(
+      `[metrics] wide @${width1100}px short rowHeight=${Math.round(shortRowHeight1100)}px titleHeight=${Math.round(shortTitle1100.box.height)}px`,
+    )
+    expect(shortRowHeight1100, `short row stays single-row wide height at ${width1100}px`).toBeLessThanOrEqual(52)
+    expect(Math.abs(shortRowHeight1100 - shortRowHeight900)).toBeLessThanOrEqual(2)
+    await assertWideSingleRowBadges(shortRow, shortRow.getByText(SHORT_TITLE, { exact: true }), `short @${width1100}px`)
+
+    for (const [label, row, expectedTitle] of [
+      [`long Latin @${width1100}px`, latinRow, LONG_LATIN_TITLE],
+      [`long CJK @${width1100}px`, cjkRow, LONG_CJK_TITLE],
+      [`nested child @${width1100}px`, nestedRow, NESTED_TITLE],
+    ] as const) {
+      const titleLoc = row.getByText(expectedTitle, { exact: true })
+      const m = await measureTitle(titleLoc)
+      console.log(
+        `[metrics] ${label}: width=${Math.round(m.box.width)}px height=${Math.round(m.box.height)}px ws=${m.whiteSpace}`,
+      )
+      expect(m.whiteSpace, `${label}: white-space`).not.toBe("nowrap")
+      expect(m.box.width, `${label}: title width`).toBeGreaterThanOrEqual(MIN_READABLE_TITLE_WIDTH)
+      expect(m.box.height, `${label}: wraps to 2+ lines`).toBeGreaterThan(shortTitle1100.box.height * 1.4)
+      await assertWideSingleRowBadges(row, titleLoc, label)
+    }
+    await saveScreenshot(page, "tree-wide-1100.png")
+
+    // Return to 1280x800 narrow pane (~420px) for interaction and Grouped checks.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await resizeListPaneTo(page, 420)
 
     // ── 3. Interactions: checkbox selection, keyboard focus, drag-and-drop ─
     const checkbox = latinRow.getByRole("checkbox", { name: `Select bead ${longLatin.id}` })
