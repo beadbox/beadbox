@@ -264,7 +264,7 @@
 
 .bead-row-title {
   flex: 1 1 0%;
-  min-width: 11.25rem;
+  min-width: 12rem;
   text-align: left;
 }
 
@@ -281,18 +281,18 @@
 }
 
 .bead-row-rig {
-  flex-shrink: 1;
+  flex-shrink: 8;
   min-width: 0;
-  max-width: 6rem;
+  max-width: 5.5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .bead-row-assignee {
-  flex-shrink: 1;
+  flex-shrink: 8;
   min-width: 1.5rem;
-  max-width: 7rem;
+  max-width: 6rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -344,41 +344,74 @@
 
 .epic-row-header {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
 }
 
-.epic-row-title {
-  flex: 1 1 12rem;
-  min-width: min(100%, 12rem);
+.epic-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
+.epic-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.epic-row-meta {
+  margin-left: auto;
+}
+
+/* Wide cards (>= 820px): keep title and full metadata on one flex line,
+   wrapping long titles in place beside the badges and w-24 progress bar. */
+@container (min-width: 820px) {
+  .epic-row-header {
+    flex-wrap: nowrap;
+    column-gap: 0.5rem;
+  }
+  .epic-row-main {
+    flex: 1 1 0%;
+    min-width: 12rem;
+  }
+}
+
+/* Medium cards (<= 760px): drop fixed w-28 ID and min-w-[90px] count padding
+   so short one-line titles stay on a single row when they fit. */
 @container (max-width: 760px) {
   .epic-row-header {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  .epic-row-chevron {
-    order: 1;
-    margin-top: 0.125rem;
-  }
-  .epic-row-title {
-    order: 2;
-    flex: 1 1 calc(100% - 2.25rem);
-    min-width: min(100%, 12rem);
-  }
-  .epic-row-id {
-    order: 3;
-    padding-left: 1.75rem;
+    column-gap: 0.5rem;
   }
   .epic-row-id > span {
     width: auto;
     min-width: 0;
   }
+  .epic-row-progress-count {
+    min-width: 0;
+  }
+}
+
+/* Narrow cards (<= 660px, including the natural 1280 split ~526px): hide the
+   w-24 progress bar track while keeping the numeric progress ("1/7 (14%)")
+   visible, so short one-line epic titles stay readable on one 49px row and
+   long epic titles wrap cleanly above the metadata. */
+@container (max-width: 660px) {
+  .epic-row-header {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+    column-gap: 0.375rem;
+  }
+  .epic-row-main {
+    gap: 0.375rem;
+  }
   .epic-row-meta {
-    order: 4;
-    flex: 1 1 auto;
-    justify-content: flex-end;
+    column-gap: 0.375rem;
+  }
+  .epic-row-progress {
+    gap: 0;
+  }
+  .epic-row-progress-track {
+    display: none;
   }
 }
 

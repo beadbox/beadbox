@@ -58,10 +58,13 @@ describe("title wrapping & readable width contract (beadbox-ekt)", () => {
     expect(css).toMatch(/\.bead-title-text\s*\{[^}]*overflow-wrap:\s*anywhere/s)
     // Wide bead rows stay single-row nowrap above the original 864px compact breakpoint.
     expect(css).toMatch(/\.bead-row\s*\{[^}]*flex-wrap:\s*nowrap/s)
+    expect(css).toMatch(/\.bead-row-title\s*\{[^}]*min-width:\s*12rem/s)
+    expect(css).toMatch(/\.bead-row-assignee\s*\{[^}]*max-width:\s*6rem/s)
     expect(css).toMatch(/@container\s*\(\s*max-width:\s*864px\s*\)/)
     expect(css).not.toMatch(/@container\s*\(\s*max-width:\s*960px\s*\)/)
     expect(css).toContain(".epic-row-card")
     expect(css).toMatch(/\.epic-row-card\s*\{[^}]*container-type:\s*inline-size/s)
+    expect(css).toMatch(/@container\s*\(\s*max-width:\s*660px\s*\)[\s\S]*?\.epic-row-progress-track\s*\{[^}]*display:\s*none/s)
   })
 
   test("BeadTable rows wrap titles with full hover title, flex-wrap secondary chips, and preserve size/drag", () => {
@@ -131,6 +134,9 @@ describe("title wrapping & readable width contract (beadbox-ekt)", () => {
     expect(epicTitle!.getAttribute("title")).toBe(LONG_LATIN)
     expect(epicTitle!.className).toContain("bead-title-text")
     expect(epicTitle!.className.split(/\s+/)).not.toContain("truncate")
+    expect(e0Card.querySelector(".epic-row-main")).not.toBeNull()
+    expect(e0Card.querySelector(".epic-row-progress-track.w-24")).not.toBeNull()
+    expect(e0Card.querySelector(".epic-row-progress-count")).not.toBeNull()
 
     const leafTitle = container.querySelector('[data-item-id="bb-leaf"] [data-bead-title]') as HTMLElement | null
     expect(leafTitle).not.toBeNull()
@@ -209,5 +215,8 @@ describe("title wrapping & readable width contract (beadbox-ekt)", () => {
     expect(row.style.height).toBe("")
     expect(rowTitle?.className).toContain("bead-title-text")
     expect(rowTitle?.className.split(/\s+/)).not.toContain("truncate")
+    // Never force a 180px min-width/flex-basis on the title span itself, which
+    // would push short nested titles ("Done soon") onto a second line at 300px.
+    expect(rowTitle?.className).not.toContain("180px")
   })
 })

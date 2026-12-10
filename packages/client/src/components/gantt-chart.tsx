@@ -624,26 +624,43 @@ export function GanttChart({ model, now, onOpenBead }: GanttChartProps) {
                   </span>
                 </button>
               ) : (
-                <button
-                  key={`r:${line.row.bead.id}`}
-                  type="button"
-                  onClick={() => onOpenBead(line.row.bead.id)}
-                  title={`${line.row.bead.id}: ${line.row.bead.title}`}
-                  className="flex w-full flex-wrap items-start gap-x-2 gap-y-0.5 py-[3px] pr-2 text-left text-sm leading-5 hover:bg-accent/50 hover:underline"
-                  style={{ minHeight: ROW_H, paddingLeft: 8 + Math.min(line.indent, 4) * 12 }}
-                  data-gantt-line=""
-                  data-testid="gantt-row-title"
-                >
-                  <span className="font-mono text-[10px] leading-5 text-muted-foreground shrink-0">
-                    {line.row.bead.id}
-                  </span>
-                  <span
-                    data-gantt-title=""
-                    className="bead-title-text flex-[1_1_180px] min-w-[min(100%,180px)]"
-                  >
-                    {line.row.bead.title}
-                  </span>
-                </button>
+                (() => {
+                  const padLeft = 8 + Math.min(line.indent, 4) * 12
+                  // Geist Mono at 10px is ~6px/char; include a small fallback buffer.
+                  const approxIdW = line.row.bead.id.length * 6.2
+                  // Keep nowrap beside the ID when >= 180px remains for wrapping titles;
+                  // otherwise wrap with flex-basis: auto so short nested titles stay 28px
+                  // on line 1 while longer titles wrap below the ID at full row width.
+                  const canShareLineWithLongTitle = titleW - 1 - 8 - padLeft - approxIdW - 8 >= 180
+                  return (
+                    <button
+                      key={`r:${line.row.bead.id}`}
+                      type="button"
+                      onClick={() => onOpenBead(line.row.bead.id)}
+                      title={`${line.row.bead.id}: ${line.row.bead.title}`}
+                      className={cn(
+                        "flex w-full items-start gap-x-2 gap-y-0.5 py-[3px] pr-2 text-left text-sm leading-5 hover:bg-accent/50 hover:underline",
+                        canShareLineWithLongTitle ? "flex-nowrap" : "flex-wrap",
+                      )}
+                      style={{ minHeight: ROW_H, paddingLeft: padLeft }}
+                      data-gantt-line=""
+                      data-testid="gantt-row-title"
+                    >
+                      <span className="font-mono text-[10px] leading-5 text-muted-foreground shrink-0">
+                        {line.row.bead.id}
+                      </span>
+                      <span
+                        data-gantt-title=""
+                        className={cn(
+                          "bead-title-text",
+                          canShareLineWithLongTitle ? "flex-1 min-w-0" : "flex-[1_1_auto] max-w-full",
+                        )}
+                      >
+                        {line.row.bead.title}
+                      </span>
+                    </button>
+                  )
+                })()
               ),
             )}
             {/* Room for the scroller's horizontal scrollbar, so the last row lines up. */}

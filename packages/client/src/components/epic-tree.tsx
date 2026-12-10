@@ -1417,90 +1417,91 @@ export function EpicRow({
           onDragOver?.(null)
         }}
       >
-        {/* Chevron button - expand/collapse only */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggle(epic.id)
-          }}
-          className={cn(
-            "epic-row-chevron shrink-0 text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center",
-            isMobile ? "min-w-[44px] min-h-[44px] -ml-2" : "",
-          )}
-        >
-          {hasContent ? (
-            isExpanded ? (
-              <ChevronDown className="h-5 w-5" />
-            ) : (
-              <ChevronRight className="h-5 w-5" />
-            )
-          ) : (
-            <div className="w-5" />
-          )}
-        </button>
-
-        {/* 13 mono chars at text-sm (~109px) fit the w-28 (112px) column on wide
-            cards, so the type icon never paints over the id (beadbox-d0d). */}
-        {!isStandalone && !isMobile && (
-          <div className="epic-row-id shrink-0 flex items-center">
-            <CopyableId id={epic.id} maxChars={13} className="w-28 shrink-0" />
-          </div>
-        )}
-
-        {/* Title area: icon + wrapping title (full card width in compact cards) */}
-        <div
-          className={cn(
-            "epic-row-title flex items-start",
-            isMobile ? "gap-2" : "gap-2",
-            !isStandalone && "cursor-pointer",
-          )}
-        >
-          {!isStandalone && epic.type === "convoy" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Truck className="h-3.5 w-3.5 mt-[0.3rem] text-lime-400 shrink-0" />
-              </TooltipTrigger>
-              <TooltipContent>Convoy</TooltipContent>
-            </Tooltip>
-          )}
-          {!isStandalone && isMoleculePresentation(epic) && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Hexagon className="h-3.5 w-3.5 mt-[0.3rem] text-pink-400 shrink-0" />
-              </TooltipTrigger>
-              <TooltipContent>Molecule</TooltipContent>
-            </Tooltip>
-          )}
-          {!isStandalone && epic.type === "milestone" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Flag className="h-3.5 w-3.5 mt-[0.3rem] text-sky-400 shrink-0" />
-              </TooltipTrigger>
-              <TooltipContent>Milestone</TooltipContent>
-            </Tooltip>
-          )}
-          {!isStandalone &&
-            epic.type !== "convoy" &&
-            epic.type !== "milestone" &&
-            !isMoleculePresentation(epic) && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Layers className="h-3.5 w-3.5 mt-[0.3rem] text-amber-400/60 shrink-0" />
-                </TooltipTrigger>
-                <TooltipContent>Epic</TooltipContent>
-              </Tooltip>
-            )}
-          <span
-            data-epic-title=""
-            title={epic.title}
+        <div className="epic-row-main flex items-start gap-2 min-w-0">
+          {/* Chevron button - expand/collapse only */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggle(epic.id)
+            }}
             className={cn(
-              "bead-title-text font-medium text-foreground/70 flex-1",
-              isMobile && "text-sm",
+              "epic-row-chevron shrink-0 text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center",
+              isMobile ? "min-w-[44px] min-h-[44px] -ml-2" : "mt-[2px]",
             )}
           >
-            {epic.title}
-          </span>
+            {hasContent ? (
+              isExpanded ? (
+                <ChevronDown className="h-5 w-5" />
+              ) : (
+                <ChevronRight className="h-5 w-5" />
+              )
+            ) : (
+              <div className="w-5" />
+            )}
+          </button>
+
+          {/* 13 mono chars at text-sm (~109px) fit the w-28 (112px) column on wide
+              cards, so the type icon never paints over the id (beadbox-d0d). */}
+          {!isStandalone && !isMobile && (
+            <div className="epic-row-id shrink-0 flex items-center mt-[2px]">
+              <CopyableId id={epic.id} maxChars={13} className="w-28 shrink-0" />
+            </div>
+          )}
+
+          {/* Title area: icon + wrapping title */}
+          <div
+            className={cn(
+              "epic-row-title flex items-start gap-1.5 min-w-0 flex-1",
+              !isStandalone && "cursor-pointer",
+            )}
+          >
+            {!isStandalone && epic.type === "convoy" && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Truck className="h-3.5 w-3.5 mt-[0.3rem] text-lime-400 shrink-0" />
+                </TooltipTrigger>
+                <TooltipContent>Convoy</TooltipContent>
+              </Tooltip>
+            )}
+            {!isStandalone && isMoleculePresentation(epic) && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Hexagon className="h-3.5 w-3.5 mt-[0.3rem] text-pink-400 shrink-0" />
+                </TooltipTrigger>
+                <TooltipContent>Molecule</TooltipContent>
+              </Tooltip>
+            )}
+            {!isStandalone && epic.type === "milestone" && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Flag className="h-3.5 w-3.5 mt-[0.3rem] text-sky-400 shrink-0" />
+                </TooltipTrigger>
+                <TooltipContent>Milestone</TooltipContent>
+              </Tooltip>
+            )}
+            {!isStandalone &&
+              epic.type !== "convoy" &&
+              epic.type !== "milestone" &&
+              !isMoleculePresentation(epic) && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Layers className="h-3.5 w-3.5 mt-[0.3rem] text-amber-400/60 shrink-0" />
+                  </TooltipTrigger>
+                  <TooltipContent>Epic</TooltipContent>
+                </Tooltip>
+              )}
+            <span
+              data-epic-title=""
+              title={epic.title}
+              className={cn(
+                "bead-title-text font-medium text-foreground/70 flex-1",
+                isMobile && "text-sm",
+              )}
+            >
+              {epic.title}
+            </span>
+          </div>
         </div>
 
         {/* Metadata, actions & progress: sit beside title when wide, wrap cleanly below when compact */}
@@ -1618,8 +1619,8 @@ export function EpicRow({
           ) : (
             <Tooltip>
               <TooltipTrigger asChild>
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="w-24 group">
+                <div className="epic-row-progress flex items-center gap-3 shrink-0">
+                  <div className="epic-row-progress-track w-24 group">
                     <div className="relative h-3 bg-slate-700/60 rounded-full overflow-hidden">
                       <div
                         className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-600/80 via-emerald-500/70 to-teal-500/70 rounded-full transition-all duration-500 ease-out group-hover:brightness-110 group-hover:shadow-[0_0_8px_rgba(34,197,94,0.3)]"
@@ -1629,7 +1630,7 @@ export function EpicRow({
                   </div>
                   <span
                     className={cn(
-                      "text-sm font-mono min-w-[90px] text-right",
+                      "epic-row-progress-count text-sm font-mono min-w-[90px] text-right",
                       closedCount === totalCount && totalCount > 0
                         ? "text-emerald-400"
                         : "text-muted-foreground",

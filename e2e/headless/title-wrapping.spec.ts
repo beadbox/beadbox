@@ -14,10 +14,14 @@ import type { Listed } from "./helpers"
 const MIN_READABLE_TITLE_WIDTH = 180
 
 const SHORT_TITLE = "Short probe"
+const SHORT_EPIC_TITLE = "Layout audit"
+const DEEP_SHORT_TITLE = "Done soon"
 const LONG_LATIN_TITLE =
   "[UI/UX] Long bead titles wrap cleanly onto multiple lines instead of being squeezed beside metadata badges and narrow detail panes"
 const LONG_CJK_TITLE =
   "修复在窄列表面板和深层嵌套史诗中长中文标题无法换行且被状态和优先级标签挤压的问题并验证混合文本排版"
+const MIXED_LONG_TITLE =
+  "Review 分析報告 and prepare the release checklist 核對每個環節並保留所有說明 before the deployment rehearsal when the operator has several similarly named pending tasks."
 const NESTED_TITLE =
   "[nested/lvl3] 深层嵌套子任务长标题验证 — mixed CJK and English title with three labels keeps readable width"
 const LONG_EPIC_L0 =
@@ -139,15 +143,24 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     const shortBead = make(SHORT_TITLE, [`--parent=${baseEpic.id}`])
     const longLatin = make(LONG_LATIN_TITLE, [`--parent=${baseEpic.id}`])
     const longCjk = make(LONG_CJK_TITLE, [`--parent=${baseEpic.id}`])
+    const mixedBead = make(MIXED_LONG_TITLE, ["--id=e2e-qa12345678"])
+    ws.bd(["update", mixedBead.id, `--parent=${baseEpic.id}`, "--estimate=60", "--assignee=synthetic-layout-reviewer"])
     ws.bd(["update", shortBead.id, "--estimate=45"])
     ws.bd(["update", longLatin.id, "--estimate=60", "--assignee=alexander-longname"])
     ws.bd(["update", longCjk.id, "--estimate=180"])
 
-    // 3-level nested epic chain -> child task with 3 labels + dependency chip + size badge.
+    // Short top-level epic matching the natural 1280 split regression fixture ("Layout audit", 10-char ID).
+    const shortEpic = make(SHORT_EPIC_TITLE, ["--id=e2e-qabase", "--type=epic"])
+    const shortEpicChild = make("Audit task", [`--parent=${shortEpic.id}`])
+    ws.bd(["update", shortEpicChild.id, "--estimate=30"])
+
+    // 3-level nested epic chain -> long child + short child ("Done soon", 14-char ID).
     const epicL0 = make(LONG_EPIC_L0, ["--type=epic"])
     const epicL1 = make(LONG_EPIC_L1, ["--type=epic", `--parent=${epicL0.id}`])
     const epicL2 = make(LONG_EPIC_L2, ["--type=epic", `--parent=${epicL1.id}`])
     const nestedChild = make(NESTED_TITLE, [`--parent=${epicL2.id}`])
+    const deepShortChild = make(DEEP_SHORT_TITLE, ["--id=e2e-deep.1.1.2"])
+    ws.bd(["update", deepShortChild.id, `--parent=${epicL2.id}`, "--estimate=60"])
     ws.bd([
       "update",
       nestedChild.id,
@@ -158,18 +171,22 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     ])
     ws.bd(["dep", "add", nestedChild.id, shortBead.id])
 
-    // ── 1. Desktop 1280x800: Beads tree view ──────────────────────────────
-    await page.setViewportSize({ width: 1280, height: 800 })
+    // ── 1. Desktop 1280x900: full width & natural split (~526px list pane) ─
+    await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto("/")
-    for (const epicId of [baseEpic.id, epicL0.id, epicL1.id, epicL2.id]) {
+    for (const epicId of [baseEpic.id, shortEpic.id, epicL0.id, epicL1.id, epicL2.id]) {
       const row = page.locator(`[data-item-id="${epicId}"]`)
       await expect(row).toBeVisible()
       await row.locator("button").first().click()
     }
 
+    const shortEpicCard = page.locator(`[data-item-id="${shortEpic.id}"]`)
+    const shortEpicHeader = shortEpicCard.locator(":scope > [draggable]").first()
+
     const shortRow = page.locator(`[data-item-id="${shortBead.id}"]`)
     const latinRow = page.locator(`[data-item-id="${longLatin.id}"]`)
     const cjkRow = page.locator(`[data-item-id="${longCjk.id}"]`)
+    const mixedRow = page.locator(`[data-item-id="${mixedBead.id}"]`)
     const nestedRow = page.locator(`[data-item-id="${nestedChild.id}"]`)
     const epicL2Row = page.locator(`[data-item-id="${epicL2.id}"]`)
 
@@ -209,9 +226,45 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     await expect(shortRow.getByRole("img", { name: "Size S, about 45m", exact: true })).toBeVisible()
     await expect(nestedRow.getByRole("img", { name: "Size XS, about 10m", exact: true })).toBeVisible()
 
-    // Click nested bead to open detail panel beside list pane, then capture 1280 screenshot.
+    // Click nested bead to open detail panel beside list pane (natural ~526px split), then verify short epic + capture screenshot.
     await nestedRow.getByText(NESTED_TITLE, { exact: true }).click()
     await expect(page.getByRole("button", { name: "Add label" })).toBeVisible()
+
+    // Natural 1280 split (~526px list pane): short epic keeps 49px single-row height,
+    // its title stays visible (not clipped to 0px), and its numeric progress stays visible.
+    const shortEpicSplitMetrics = await shortEpicHeader.evaluate((el) => {
+      const hRect = el.getBoundingClientRect()
+      const titleEl = el.querySelector("[data-epic-title]") as HTMLElement
+      const tRect = titleEl.getBoundingClientRect()
+      const countEl =
+        (el.querySelector(".epic-row-progress-count") as HTMLElement | null) ??
+        (Array.from(el.querySelectorAll("span")).find((s) => /\d+\/\d+\s*\(\d+%\)/.test(s.textContent ?? "")) as
+          | HTMLElement
+          | undefined) ??
+        null
+      const cRect = countEl?.getBoundingClientRect()
+      const visibleLeft = Math.max(tRect.left, hRect.left)
+      const visibleRight = Math.min(tRect.right, hRect.right)
+      return {
+        cardW: hRect.width,
+        headerH: hRect.height,
+        titleW: tRect.width,
+        titleH: tRect.height,
+        titleVisibleW: Math.max(0, visibleRight - visibleLeft),
+        countText: countEl?.textContent?.trim() ?? "",
+        countW: cRect?.width ?? 0,
+        overflow: el.scrollWidth - el.clientWidth,
+      }
+    })
+    console.log(
+      `[metrics] short epic @1280-split (${Math.round(shortEpicSplitMetrics.cardW)}px): h=${shortEpicSplitMetrics.headerH.toFixed(2)}px titleVisibleW=${shortEpicSplitMetrics.titleVisibleW.toFixed(1)}px count="${shortEpicSplitMetrics.countText}" (${shortEpicSplitMetrics.countW.toFixed(1)}px)`,
+    )
+    expect(shortEpicSplitMetrics.headerH, "short epic @1280-split keeps 49px height").toBeLessThanOrEqual(51)
+    expect(shortEpicSplitMetrics.titleVisibleW, "short epic title visible at 526px").toBeGreaterThanOrEqual(75)
+    expect(shortEpicSplitMetrics.countW, "numeric progress stays visible below 660px").toBeGreaterThan(20)
+    expect(shortEpicSplitMetrics.overflow, "short epic @1280-split 0px overflow").toBeLessThanOrEqual(1)
+
+    await shortEpicHeader.scrollIntoViewIfNeeded()
     await saveScreenshot(page, "tree-1280.png")
 
     // ── 2. Narrow list pane (~420px) beside detail panel ──────────────────
@@ -248,13 +301,70 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     await shortRow.scrollIntoViewIfNeeded()
     await saveScreenshot(page, "tree-narrow-420-rows.png")
 
-    // ── 2b. Wide list layouts (~900px in 865-960px band, and ~1100px) ─────
-    // Outcome 5 + LEAD READ bc4280c: above 864px the table header stays visible,
-    // short-title rows keep their single-row height (~46px, never doubled to 83px),
-    // status/priority/assignee stay on the title line (nowrap), and long titles
-    // still wrap with >= 180px readable width.
+    // ── 2b. Wide list layouts (exact 865px, ~900px, and ~1100px) ──────────
+    // Above 864px the table header stays visible, short-title rows keep their
+    // single-row height (~47px), status/priority/assignee stay on the title line
+    // (nowrap), mixed titles keep >= 180px inner text width right at 865px, and
+    // 14-char IDs stay whole.
     const baseTableContainer = page.locator(`[data-item-id="${baseEpic.id}"] .bead-table-container`).first()
     const baseTableHeader = baseTableContainer.locator(".bead-row-header").first()
+
+    await page.setViewportSize({ width: 1920, height: 900 })
+    // Pin exact 865px table width to exercise the tightest wide-mode boundary.
+    const { actual: pinned865, prevFlex } = await baseTableContainer.evaluate((table) => {
+      const panel = table.closest('[data-slot="resizable-panel"]') as HTMLElement
+      const prev = panel.style.flex
+      const desired = panel.getBoundingClientRect().width + 865 - table.getBoundingClientRect().width
+      panel.style.setProperty("flex", `0 0 ${desired}px`, "important")
+      return { actual: table.getBoundingClientRect().width, prevFlex: prev }
+    })
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    expect(Math.abs(pinned865 - 865)).toBeLessThan(0.5)
+    await expect(baseTableHeader, "header visible at exact 865px").toBeVisible()
+
+    const mixed865 = await mixedRow.evaluate((el) => {
+      const titleEl = el.querySelector("[data-bead-title]") as HTMLElement
+      const idBox = el.querySelector(".bead-row-id") as HTMLElement
+      const inner = idBox.querySelector('[role="button"] > span') as HTMLElement
+      const range = document.createRange()
+      range.selectNodeContents(inner)
+      const ink = range.getBoundingClientRect()
+      const clip = Math.min(
+        inner.getBoundingClientRect().right,
+        inner.parentElement!.getBoundingClientRect().right,
+        idBox.getBoundingClientRect().right,
+      )
+      return {
+        titleW: titleEl.getBoundingClientRect().width,
+        titleH: titleEl.getBoundingClientRect().height,
+        idClip: Math.max(0, ink.right - clip),
+        overflow: el.scrollWidth - el.clientWidth,
+      }
+    })
+    console.log(
+      `[metrics] mixed @865px: titleW=${mixed865.titleW.toFixed(2)}px titleH=${mixed865.titleH.toFixed(2)}px idClip=${mixed865.idClip.toFixed(2)}px overflow=${mixed865.overflow}`,
+    )
+    expect(mixed865.titleW, "mixed title text box >= 180px at exact 865px").toBeGreaterThanOrEqual(
+      MIN_READABLE_TITLE_WIDTH,
+    )
+    expect(mixed865.idClip, "14-char ID not clipped at exact 865px").toBeLessThanOrEqual(0.5)
+    expect(mixed865.overflow, "mixed row @865px 0px overflow").toBeLessThanOrEqual(1)
+    await assertWideSingleRowBadges(mixedRow, mixedRow.getByText(MIXED_LONG_TITLE, { exact: true }), "mixed @865px")
+
+    // Short epic at 865px keeps 49px height and restores the w-24 progress bar track.
+    const shortEpic865Box = (await shortEpicHeader.boundingBox())!
+    const shortEpic865Bar = await shortEpicHeader.locator(".w-24.group").boundingBox()
+    expect(shortEpic865Box.height, "short epic @865px keeps 49px height").toBeLessThanOrEqual(51)
+    expect(shortEpic865Bar?.width ?? 0, "short epic @865px shows w-24 progress bar").toBeGreaterThanOrEqual(90)
+
+    await mixedRow.scrollIntoViewIfNeeded()
+    await saveScreenshot(page, "tree-wide-865.png")
+
+    // Restore resizable-panel flex before drag-resizing to 900px / 1100px.
+    await baseTableContainer.evaluate((table, prev) => {
+      const panel = table.closest('[data-slot="resizable-panel"]') as HTMLElement
+      panel.style.flex = prev
+    }, prevFlex)
 
     await page.setViewportSize({ width: 1680, height: 800 })
     await resizeTableContainerTo(page, baseTableContainer, 900)
@@ -382,6 +492,7 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     await page.goto("/chart")
     await expect(page.getByRole("heading", { name: "Chart", exact: true })).toBeVisible()
     const ganttShortRow = page.locator(`[data-testid="gantt-row-title"][title^="${shortBead.id}:"]`)
+    const ganttDeepShortRow = page.locator(`[data-testid="gantt-row-title"][title^="${deepShortChild.id}:"]`)
     const ganttLatinRow = page.locator(`[data-testid="gantt-row-title"][title^="${longLatin.id}:"]`)
     const ganttCjkRow = page.locator(`[data-testid="gantt-row-title"][title^="${longCjk.id}:"]`)
     const ganttNestedRow = page.locator(`[data-testid="gantt-row-title"][title^="${nestedChild.id}:"]`)
@@ -391,6 +502,25 @@ test("long Latin, CJK and 3-level nested titles wrap with readable width across 
     console.log(`[metrics] chart short rowHeight=${Math.round(ganttShortBox.height)}px`)
     // Short Gantt row stays single-line 28px.
     expect(ganttShortBox.height).toBeLessThanOrEqual(30)
+
+    // Deeply nested (3rd-level, 14-char ID) short Chart row stays 28px on one line beside its ID at default 300px column.
+    await expect(ganttDeepShortRow).toBeVisible()
+    const deepShortChart = await ganttDeepShortRow.evaluate((el) => {
+      const [idEl, titleEl] = Array.from(el.children) as HTMLElement[]
+      return {
+        rowH: el.getBoundingClientRect().height,
+        idY: idEl.getBoundingClientRect().y,
+        titleY: titleEl.getBoundingClientRect().y,
+      }
+    })
+    console.log(
+      `[metrics] chart deepShort (${deepShortChild.id}) rowH=${deepShortChart.rowH.toFixed(2)}px dy=${Math.abs(deepShortChart.titleY - deepShortChart.idY).toFixed(2)}px`,
+    )
+    expect(deepShortChart.rowH, "nested short Chart row keeps 28px height at 300px column").toBeLessThanOrEqual(30)
+    expect(
+      Math.abs(deepShortChart.titleY - deepShortChart.idY),
+      "nested short Chart title stays beside its ID on line 1",
+    ).toBeLessThanOrEqual(4)
 
     for (const [label, gRow, id, expectedTitle] of [
       ["chart Latin", ganttLatinRow, longLatin.id, LONG_LATIN_TITLE],
