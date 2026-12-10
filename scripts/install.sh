@@ -267,7 +267,7 @@ Download the .deb manually from https://github.com/${REPO}/releases/latest"
 
 check_bd() {
   if command -v bd >/dev/null 2>&1; then
-    info "beads CLI found: $(bd version 2>/dev/null | head -1)"
+    info "beads CLI found: $(BD_DISABLE_METRICS=1 BD_DISABLE_EVENT_FLUSH=1 bd version 2>/dev/null | head -1)"
   else
     say ""
     warn "the 'bd' (beads) CLI is not installed. Beadbox is a GUI over bd and needs it

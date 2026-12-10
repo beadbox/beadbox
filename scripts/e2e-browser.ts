@@ -17,6 +17,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import { bdEnv } from "../packages/server/src/lib/bd-env"
 
 const REPO_ROOT = resolve(import.meta.dir, "..")
 const PLAYWRIGHT_BIN = join(REPO_ROOT, "node_modules/.bin/playwright")
@@ -179,7 +180,7 @@ function check(): number {
 }
 
 function run(args: string[]): Promise<number> {
-  const env = { ...process.env }
+  const env = bdEnv()
   if (!process.env.CI) {
     const code = check()
     if (code !== 0) return Promise.resolve(code)

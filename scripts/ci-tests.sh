@@ -22,6 +22,7 @@
 # filters to bun test and could pick up a neighbouring file.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
+export BD_DISABLE_METRICS=1 BD_DISABLE_EVENT_FLUSH=1
 
 SERVER_SHARDS=${BEADBOX_CI_SERVER_SHARDS:-4}
 CLIENT_SHARDS=${BEADBOX_CI_CLIENT_SHARDS:-2}

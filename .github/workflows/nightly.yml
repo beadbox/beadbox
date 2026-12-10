@@ -50,6 +50,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  BD_DISABLE_METRICS: "1"
+  BD_DISABLE_EVENT_FLUSH: "1"
+
 jobs:
   # Moved from quality-gates.yml (beadbox-mol-0dk), verbatim except that the
   # checkout takes the tree this run proves.

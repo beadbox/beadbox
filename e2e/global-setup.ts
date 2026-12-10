@@ -272,8 +272,6 @@ export default function globalSetup() {
     for (const [key, value] of [["user.name", "beadbox-e2e"], ["user.email", "e2e@beadbox.app"]]) {
       execFileSync(findDolt(), ["config", "--global", "--add", key, value], { env: childEnv(), stdio: "ignore" })
     }
-    // Test runs are not usage: keep them out of bd's anonymous metrics.
-    execFileSync(BD_PATH, ["metrics", "off"], { env: childEnv(), stdio: "ignore", timeout: 15_000 })
   }
 
   // 2. Reset the isolated test registries (legacy + beadbox format)

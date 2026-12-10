@@ -139,7 +139,7 @@ export async function run(opts: ConsoleRunArgs): Promise<ConsoleRunResult> {
     const { stdout, stderr } = await execFileAsync(resolveBdPath(), bdArgs, {
       timeout: EXEC_TIMEOUT_MS,
       maxBuffer: 10 * 1024 * 1024,
-      env: db ? buildEnv({ db }) : undefined,
+      env: buildEnv(db ? { db } : {}),
     })
     return {
       stdout: stdout ?? "",

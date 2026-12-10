@@ -7,6 +7,11 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { BD_NO_TELEMETRY_ENV } from "../lib/bd-env"
+
+// Defense-in-depth: keep bd telemetry off for every server test process and
+// descendant (production code also sets these explicitly via bdEnv()).
+Object.assign(process.env, BD_NO_TELEMETRY_ENV)
 
 if (!process.env.BEADBOX_LOG_PATH) {
   process.env.BEADBOX_LOG_PATH = join(mkdtempSync(join(tmpdir(), "beadbox-test-log-")), "beadbox-sidecar.log")

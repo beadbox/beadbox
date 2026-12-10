@@ -158,13 +158,13 @@ export const test = base.extend<object, WorkerFixtures>({
       const dir = runPaths().worker(workerInfo.workerIndex)
       const bridge = new SidecarBridge({
         repoRoot: REPO_ROOT,
-        env: {
+        env: childEnv({
           HOME: runPaths().home,
           BEADBOX_REGISTRY_PATH: workspace.registryPath,
           BEADS_REGISTRY_PATH: join(dir, "legacy-registry.json"),
           BEADBOX_LOG_PATH: join(dir, "sidecar.log"),
           BD_PATH: findBd(),
-        },
+        }),
       })
       const pid = await bridge.spawn()
       console.log(`[e2e worker ${workerInfo.workerIndex}] sidecar pid ${pid}: ${bridge.command.join(" ")}`)

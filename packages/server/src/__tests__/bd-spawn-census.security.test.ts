@@ -25,102 +25,124 @@ const SRC = dirname(import.meta.dir)
 // covered by the export fuzz (bd-exports-argv.security.test.ts) through their
 // exported callers; every other site says what reaches its argv.
 const BD_TS_FUZZED = "lib/bd.ts: covered by the export fuzz via its exported callers"
-const REVIEWED: Record<string, { count: number; why: string }> = {
+const REVIEWED: Record<string, { count: number; spawnsBd: boolean; why: string }> = {
   // --- lib/bd.ts: the bd API surface, fuzzed slot by slot ---
-  "lib/bd.ts::execBdWithRetry::execFileAsync": { count: 2, why: BD_TS_FUZZED },
-  "lib/bd.ts::initServerScaffold::execFileAsync": { count: 1, why: BD_TS_FUZZED },
-  "lib/bd.ts::initWorkspace::execFileAsync": { count: 2, why: BD_TS_FUZZED },
-  "lib/bd.ts::listActivity::execFileAsync": { count: 2, why: BD_TS_FUZZED },
+  "lib/bd.ts::execBdWithRetry::execFileAsync": { count: 2, spawnsBd: true, why: BD_TS_FUZZED },
+  "lib/bd.ts::initServerScaffold::execFileAsync": { count: 1, spawnsBd: true, why: BD_TS_FUZZED },
+  "lib/bd.ts::initWorkspace::execFileAsync": { count: 2, spawnsBd: true, why: BD_TS_FUZZED },
+  "lib/bd.ts::listActivity::execFileAsync": { count: 2, spawnsBd: true, why: BD_TS_FUZZED },
 
   // --- bd spawned outside lib/bd.ts ---
   "lib/bd-paths.ts::validateBdPath::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "user-selected absolute executable named bd (bd.exe on Windows); regular target, X_OK, current-user/root ownership and no group/world write checked before probe and on each saved read; fixed --version argv, no shell, 5s timeout and 64KiB buffer; selection is global user configuration (beadbox-267)",
   },
   "handlers/console.ts::run::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "the in-app bd console: argv IS the user's typed command by design, gated by ALLOWED_COMMANDS / ALLOWED_SUBCOMMANDS / MUTATING_SUBCOMMAND_ANYWHERE; --db is isValidDbPath-checked",
   },
   "handlers/diagnostics.ts::runDiagnostics::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "fixed argv (doctor --agent --json); the only variable is --db, isValidDbPath-checked and passed as the value of a two-token --db",
   },
   "handlers/health.ts::checkBdHealth::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "fixed argv: bd --version; no input",
   },
   "handlers/health.ts::getToolVersions::execFileAsync": {
     count: 2,
+    spawnsBd: true,
     why: "fixed argv: bd version --json / bd --version; no input",
   },
   "handlers/health.ts::runWorkspaceMigration::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "migrate --db=<path> --yes: refuses a relative, non-.beads or unregistered path before spawning; bd receives the REGISTERED local.path as a single --db= token (beadbox-226, health-migration.security.test.ts)",
   },
   "handlers/recovery.ts::runRecoveryCommand::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "argv comes from ALLOWED_FIX_COMMANDS keyed by the client's command name (unknown key rejected); --db is isValidDbPath-checked and normalized",
   },
   "handlers/recovery.ts::migrateToServerMode>run::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "fixed verbs; --db is isValidDbPath-checked. --prefix <prefix> reads metadata.json (repo-controlled) as the value of a two-token flag: not a flag injection, but the fragile form (beadbox-c29 finding F-4)",
   },
   "lib/change-detector.ts::bdServerPoll::execFile": {
     count: 1,
+    spawnsBd: true,
     why: "fixed SQL poll through resolveBdPath(); --db is normalizeDbPath of the registry path, value of a two-token --db",
   },
   "lib/change-detector.ts::startServerPollChild::spawn": {
     count: 1,
+    spawnsBd: true,
     why: "/bin/sh poll loop: the db path and bd path are quoted positionals ($2, $3), never spliced into the script (change-detector-shell-argv.security.test.ts). It runs in its own process group and dies with the sidecar on any exit path via stdin EOF (beadbox-db6, poll-child-lifetime.test.ts)",
   },
   "lib/serve-proxy.ts::processTable::execFileSync": {
     count: 1,
+    spawnsBd: false,
     why: "fixed argv: ps -axww -o pid=,ppid=,uid=,lstart=,command= (a read-only process-table snapshot for the attributed proxy reap, beadbox-6x2 R1-R3); no input",
   },
   "lib/serve-proxy.ts::cwdOf::execFileSync": {
     count: 1,
+    spawnsBd: false,
     why: "fixed argv: lsof -a -p <pid> -d cwd -Fn, where pid is a number taken from our own ps snapshot (String of an integer, never text), to find a live bd serve's root (R3)",
   },
   "lib/serve-manager.ts::spawnServeChild::spawn": {
     count: 1,
+    spawnsBd: true,
     why: "/bin/sh wrapper for bd serve (beadbox-6x2 L2): a constant script; the resolved bd path and our own mkdtemp token dir are quoted positionals ($1, $2), never spliced (serve-shell-argv.security.test.ts). bd argv is fixed: serve --addr 127.0.0.1:0 --auth-token-file <dir>/token. Minimal env (serveChildEnv). Dies with the sidecar via stdin EOF, which also removes the token dir (serve-lifetime.test.ts)",
   },
   "lib/workspace-health.ts::probeBdVersion::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "fixed argv: bd --version; no input",
   },
   "lib/workspace-health.ts::checkLocalWorkspace::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "fixed argv (list --json --limit 1); --db is resolveBdDbPath of the registry entry, value of a two-token --db",
   },
   "lib/workspace-health.ts::probeScaffoldIdentity::execFileAsync": {
     count: 1,
+    spawnsBd: true,
     why: "fixed argv (list --json --limit 1); --db is resolveBdDbPath of a registry entry that isBeadboxScaffold has confirmed lies inside the scaffold root, passed as a single --db= token (beadbox-287)",
   },
   "lib/workspace-health.ts::tryAutoRecoverDolt::execFileAsync": {
     count: 2,
+    spawnsBd: true,
     why: "fixed argv (dolt start / list --json --limit 1); --db is derived from the registry entry, value of a two-token --db",
   },
 
   // --- not bd ---
   "handlers/system.ts::openInFileManager::execFile": {
     count: 1,
+    spawnsBd: false,
     why: "open / explorer.exe / xdg-open with path.resolve(dirPath): an absolute path cannot start with '-', and existsSync is checked first",
   },
   "lib/shutdown-source.ts::psNames::Bun.spawnSync": {
     count: 1,
+    spawnsBd: false,
     why: "ps -o pid=,ppid=,ucomm= over integer pids (ours, or parsed from pgrep); prints no argv or env (beadbox-9j1); no input",
   },
   "lib/shutdown-source.ts::captureShutdownSource::Bun.spawnSync": {
     count: 1,
+    spawnsBd: false,
     why: "pgrep -f with a fixed pattern, pids only (no -l, so no argv printed; beadbox-9j1); no input",
   },
   "index.ts::shutdown::Bun.spawn": {
     count: 1,
+    spawnsBd: false,
     why: "/bin/sh watchdog interpolating only our pid and the Node signal name we received; no client input",
   },
   "lib/parent-death-watcher.ts::startParentDeathWatcherViaShell::Bun.spawn": {
     count: 1,
+    spawnsBd: false,
     why: "/bin/sh or powershell loop interpolating only numeric pids, a numeric interval and a signal name; no client input",
   },
 }
@@ -401,6 +423,60 @@ function census(sources: Sources): Record<string, number> {
   return found
 }
 
+/** True when an object literal expression defines an `env` property. */
+function objectHasEnv(expr: ts.Expression): boolean {
+  const e = unwrap(expr)
+  if (!ts.isObjectLiteralExpression(e)) return false
+  return e.properties.some((prop) => {
+    if (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) {
+      return ts.isIdentifier(prop.name) && prop.name.text === "env"
+    }
+    return false
+  })
+}
+
+/**
+ * Every bd-spawning site whose options argument does NOT visibly carry an `env`
+ * property (inline `{ ..., env }` or a local `const opts = { ..., env }`
+ * variable in the same enclosing block). Runtime values are verified separately
+ * in bd-telemetry-off.security.test.ts; this AST check guarantees every single
+ * call inside multi-call functions (e.g. fallback/retry branches) passes `env`.
+ */
+function bdSpawnsMissingEnv(sources: Sources): string[] {
+  const sfs = parse(sources)
+  const bindings = spawnerBindings(sfs)
+  const missing: string[] = []
+  for (const [f, sf] of Object.entries(sfs)) {
+    const b = bindings[f]
+    const envObjectsInScope = new Set<string>()
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        objectHasEnv(node.initializer)
+      ) {
+        envObjectsInScope.add(node.name.text)
+      }
+      if (ts.isCallExpression(node) && isSpawnerExpr(node.expression, b)) {
+        const key = `${f}::${enclosingChain(node)}::${node.expression.getText(sf)}`
+        if (REVIEWED[key]?.spawnsBd) {
+          const optsArg = node.arguments[2]
+          const hasEnv =
+            optsArg !== undefined &&
+            (objectHasEnv(optsArg) ||
+              (ts.isIdentifier(unwrap(optsArg)) &&
+                envObjectsInScope.has((unwrap(optsArg) as ts.Identifier).text)))
+          if (!hasEnv) missing.push(`${key} (line ${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1})`)
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+  }
+  return missing.sort()
+}
+
 /** Files whose comment-stripped code mentions a spawn-shaped name. */
 function spawnShapedFiles(sources: Sources): string[] {
   const printer = ts.createPrinter({ removeComments: true })
@@ -571,5 +647,9 @@ describe("process-spawn census of packages/server", () => {
 
   test("every reviewed entry states why its argv is safe", () => {
     expect(Object.entries(REVIEWED).filter(([, v]) => v.why.trim().length < 20)).toEqual([])
+  })
+
+  test("every bd-spawning site passes an explicit env option (beadbox-1sn)", () => {
+    expect(bdSpawnsMissingEnv(serverSources())).toEqual([])
   })
 })

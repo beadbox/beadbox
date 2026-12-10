@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { bdEnv } from "../lib/bd-env"
 import { type ServeHandle, ServeManager } from "../lib/serve-manager"
 
 // Workspace setup against a real bd (init, Dolt start, serve start) takes seconds.
@@ -27,7 +28,8 @@ let dir = ""
 let manager: ServeManager | null = null
 let serve: ServeHandle | null = null
 
-const bd = (args: string[]) => execFileSync(BD as string, args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] }).toString()
+const bd = (args: string[]) =>
+  execFileSync(BD as string, args, { cwd: dir, env: bdEnv(), stdio: ["ignore", "pipe", "pipe"] }).toString()
 const count = () => JSON.parse(bd(["count", "--json"])).count as number
 
 beforeAll(async () => {

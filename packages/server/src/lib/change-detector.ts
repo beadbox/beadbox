@@ -55,6 +55,7 @@ import { readFile } from "fs/promises"
 import { basename, dirname, join } from "path"
 import { SUBSCRIPTION_PREFIX, type SubscriptionEvent } from "../subscribe-protocol"
 import { buildServerEnv, getServerPassword, getWorkspacePassword } from "./bd"
+import { bdEnv } from "./bd-env"
 import { resolveBdPath } from "./bd-paths"
 import { beadsDirFromDatabasePath } from "./beadtrain-fs"
 import { drainPool, getPool, PortFileMissingError } from "./dolt-pool"
@@ -236,7 +237,7 @@ function readDoltPort(dbPath: string): string | undefined {
 }
 
 function bdServerPoll(dbPath: string): Promise<string> {
-  const env: NodeJS.ProcessEnv = { ...process.env }
+  const env: NodeJS.ProcessEnv = bdEnv()
   const server = resolveServerUri(dbPath) ?? findExternalWorkspaceByDbPath(dbPath)?.server
 
   let args: string[]
@@ -800,7 +801,7 @@ function killPollGroup(child: ChildProcess, signal: NodeJS.Signals): void {
 function startServerPollChild(state: DetectorState, id: string): void {
   // Mirror bdServerPoll's env construction so the child's bd CLI hits
   // the same Dolt server with the same credentials.
-  const env: NodeJS.ProcessEnv = { ...process.env }
+  const env: NodeJS.ProcessEnv = bdEnv()
   const server = resolveServerUri(state.dbPath) ?? findExternalWorkspaceByDbPath(state.dbPath)?.server
   let cwd: string | undefined
   let dbArg: string

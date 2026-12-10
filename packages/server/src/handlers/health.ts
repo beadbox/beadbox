@@ -5,7 +5,9 @@
 
 import { homedir } from "os"
 import { isAbsolute, resolve } from "path"
+import { buildEnv } from "../lib/bd"
 import { flagArg } from "../lib/bd-argv"
+import { bdEnv } from "../lib/bd-env"
 import { COMMON_BD_PATHS, resetPathCaches, resolveBdPath } from "../lib/bd-paths"
 import { execFileAsync } from "../lib/exec"
 import { isValidDbPath } from "../lib/path-validation"
@@ -46,6 +48,7 @@ export async function checkBdHealth(): Promise<BdHealthResult> {
   try {
     const { stdout } = await execFileAsync(bdPath, ["--version"], {
       timeout: 5000,
+      env: bdEnv(),
     })
     const match = stdout.match(BD_VERSION_RE)
     return {
@@ -86,13 +89,19 @@ export async function getToolVersions(): Promise<ToolVersions> {
 
   try {
     const bdPath = resolveBdPath()
-    const { stdout } = await execFileAsync(bdPath, ["version", "--json"], { timeout: 5000 })
+    const { stdout } = await execFileAsync(bdPath, ["version", "--json"], {
+      timeout: 5000,
+      env: bdEnv(),
+    })
     const parsed = JSON.parse(stdout)
     result.bd_version = parsed.version ?? null
   } catch {
     try {
       const bdPath = resolveBdPath()
-      const { stdout } = await execFileAsync(bdPath, ["--version"], { timeout: 5000 })
+      const { stdout } = await execFileAsync(bdPath, ["--version"], {
+        timeout: 5000,
+        env: bdEnv(),
+      })
       const match = stdout.match(/(\d+\.\d+\.\d+)/)
       result.bd_version = match ? match[1] : null
     } catch {
@@ -216,7 +225,7 @@ export async function runWorkspaceMigration(workspacePath: string): Promise<Migr
     const { stdout, stderr } = await execFileAsync(
       bdPath,
       ["migrate", flagArg("--db", entry.local.path), "--yes"],
-      { timeout: 60_000 },
+      { timeout: 60_000, env: buildEnv({ db: entry.local.path }) },
     )
     return { ok: true, stdout, stderr }
   } catch (err: unknown) {

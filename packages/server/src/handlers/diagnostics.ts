@@ -8,6 +8,7 @@
 // P6 will delete the action.
 
 import { dirname } from "path"
+import { buildEnv } from "../lib/bd"
 import { resolveBdPath } from "../lib/bd-paths"
 import { execFileAsync } from "../lib/exec"
 import { isValidDbPath } from "../lib/path-validation"
@@ -150,7 +151,7 @@ export async function runDiagnostics(databasePath?: string): Promise<Diagnostics
     const { stdout, stderr } = await execFileAsync(
       resolveBdPath(),
       ["doctor", "--agent", "--json", "--db", resolvedPath],
-      { cwd: cwd || undefined, timeout: 15_000, maxBuffer: 5 * 1024 * 1024 },
+      { cwd: cwd || undefined, env: buildEnv({ db: resolvedPath }), timeout: 15_000, maxBuffer: 5 * 1024 * 1024 },
     )
 
     // Defensive: bd 1.0.x can exit 0 with EMPTY stdout when its cwd-based

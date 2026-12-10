@@ -12,6 +12,7 @@ import {
   toBdLoadError,
 } from "./bd-error"
 import { __resetBdPathCache, COMMON_BD_PATHS, resolveBdPath as getBdPath } from "./bd-paths"
+import { bdEnv } from "./bd-env"
 import { readMetadataPortSync, readPortFileSync } from "./dolt-port-file"
 import { blocksMapFromIssues } from "./blocks-map"
 import { getWorkspaceWriteMarkerPaths } from "./dolt-write-marker"
@@ -500,20 +501,20 @@ export function resolveDoltPortOverride(
 //
 // bb-fe03.4: lifted password / port resolution into resolveLocalDbPassword
 // + resolveDoltPortOverride; this orchestrator now stays well under CCN 15.
-export function buildEnv(options: BdOptions): NodeJS.ProcessEnv | undefined {
-  let env: NodeJS.ProcessEnv | undefined = options.env
-    ? { ...process.env, ...options.env }
-    : undefined
+export function buildEnv(options: BdOptions = {}): NodeJS.ProcessEnv {
+  let env: NodeJS.ProcessEnv = bdEnv(options.env)
 
   // Server connection (explicit or server:// URI): inject all connection env vars
   const server = resolveServer(options)
   if (server) {
-    return {
-      ...(env ?? process.env),
-      ...buildServerEnv(server, getServerPassword(server)),
-      BEADS_DOLT_AUTO_START: "0",
-      BEADS_DOLT_SERVER_MODE: "1",
-    }
+    return bdEnv(
+      {
+        ...buildServerEnv(server, getServerPassword(server)),
+        BEADS_DOLT_AUTO_START: "0",
+        BEADS_DOLT_SERVER_MODE: "1",
+      },
+      env,
+    )
   }
 
   if (!options.db) return env
@@ -521,22 +522,24 @@ export function buildEnv(options: BdOptions): NodeJS.ProcessEnv | undefined {
   const externalWorkspace = findExternalWorkspaceByDbPath(options.db)
   if (externalWorkspace?.server) {
     const configuredServer = externalWorkspace.server
-    return {
-      ...(env ?? process.env),
-      ...buildServerEnv(configuredServer, getServerPassword(configuredServer)),
-      BEADS_DOLT_AUTO_START: "0",
-      BEADS_DOLT_SERVER_MODE: "1",
-    }
+    return bdEnv(
+      {
+        ...buildServerEnv(configuredServer, getServerPassword(configuredServer)),
+        BEADS_DOLT_AUTO_START: "0",
+        BEADS_DOLT_SERVER_MODE: "1",
+      },
+      env,
+    )
   }
 
   const password = resolveLocalDbPassword(options.db)
   if (password) {
-    env = { ...(env ?? process.env), BEADS_DOLT_PASSWORD: password }
+    env = { ...env, BEADS_DOLT_PASSWORD: password }
   }
 
   const portOverride = resolveDoltPortOverride(options.db, env)
   if (portOverride) {
-    env = { ...(env ?? process.env), BEADS_DOLT_SERVER_PORT: portOverride }
+    env = { ...env, BEADS_DOLT_SERVER_PORT: portOverride }
   }
 
   return env
@@ -1301,9 +1304,11 @@ export async function getWorkspaceStatus(options: BdOptions = {}): Promise<BdSta
 // Initialize a new workspace in a directory
 export async function initWorkspace(path: string): Promise<string> {
   const execArgs = ["init"]
+  const env = bdEnv()
   try {
     const { stdout } = await execFileAsync(getBdPath(), execArgs, {
       cwd: path,
+      env,
       maxBuffer: 10 * 1024 * 1024,
     })
     return stdout.trim()
@@ -1315,6 +1320,7 @@ export async function initWorkspace(path: string): Promise<string> {
       const retryPath = getBdPath()
       const { stdout } = await execFileAsync(retryPath, execArgs, {
         cwd: path,
+        env,
         maxBuffer: 10 * 1024 * 1024,
       })
       return stdout.trim()
@@ -1364,8 +1370,10 @@ export async function initServerScaffold(
     "--skip-agents",
     "--skip-hooks",
   ]
-  const env: NodeJS.ProcessEnv = { ...process.env, BEADS_DOLT_AUTO_START: "0" }
-  if (password) env.BEADS_DOLT_PASSWORD = password
+  const env = bdEnv({
+    BEADS_DOLT_AUTO_START: "0",
+    ...(password ? { BEADS_DOLT_PASSWORD: password } : {}),
+  })
 
   await execFileAsync(getBdPath(), args, {
     cwd: scaffoldDir,

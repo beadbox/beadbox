@@ -73,6 +73,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  BD_DISABLE_METRICS: "1"
+  BD_DISABLE_EVENT_FLUSH: "1"
+
 jobs:
   # The server's push tier (beadbox-mol-pyc, systemdesign §7.1): every server
   # test file that spawns no bd + Dolt workspace and makes no long wait, in

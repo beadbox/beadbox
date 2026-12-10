@@ -28,6 +28,7 @@ import { randomBytes } from "node:crypto"
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
+import { bdEnv } from "./bd-env"
 import {
   canonical,
   findOurProxy,
@@ -147,7 +148,7 @@ export function serveChildEnv(target: ServeTarget, parent: NodeJS.ProcessEnv = p
   const env: NodeJS.ProcessEnv = {}
   for (const k of BASE_ENV_KEYS) if (parent[k] !== undefined) env[k] = parent[k]
   for (const [k, v] of Object.entries(target.env)) if (WORKSPACE_ENV.test(k)) env[k] = v
-  return env
+  return bdEnv(undefined, env)
 }
 
 /** C2: a fresh token in a new private dir. The caller owns removal (the shell wrapper does it). */

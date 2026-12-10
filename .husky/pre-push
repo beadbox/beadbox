@@ -11,6 +11,8 @@
 # naively in their own cwd. Per-test fixtures (e.g. bd-workspace.ts
 # from bb-aeb2) keep their own GIT_* stripping as defense-in-depth.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_NAMESPACE GIT_PREFIX
+# beadbox-1sn: keep bd's anonymous usage metrics and background flusher off for every hook descendant.
+export BD_DISABLE_METRICS=1 BD_DISABLE_EVENT_FLUSH=1
 
 # bb-lh8f: skip code-quality gates on pure ref-deletion pushes (e.g.
 # `git push origin :refs/heads/<branch>` or the `--delete` alias) per

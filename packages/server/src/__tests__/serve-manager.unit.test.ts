@@ -53,12 +53,19 @@ describe("parseListeningLine (C1: exact loopback line only)", () => {
   })
 })
 
-test("the child's env is a few base variables plus this workspace's Dolt settings only", () => {
+test("the child's env is a few base variables plus this workspace's Dolt settings and bd telemetry switches only", () => {
   const env = serveChildEnv(
     { key: "a", workspaceDir: "/ws", env: { BEADS_DOLT_SERVER_PORT: "3307", BEADS_DOLT_PASSWORD: "pw", EVIL: "x" } },
     { PATH: "/bin", HOME: "/h", BEADBOX_CRED_OTHER: "secret", BEADS_DOLT_SERVER_PORT: "9999", AWS_SECRET: "s" },
   )
-  expect(env).toEqual({ PATH: "/bin", HOME: "/h", BEADS_DOLT_SERVER_PORT: "3307", BEADS_DOLT_PASSWORD: "pw" })
+  expect(env).toEqual({
+    PATH: "/bin",
+    HOME: "/h",
+    BEADS_DOLT_SERVER_PORT: "3307",
+    BEADS_DOLT_PASSWORD: "pw",
+    BD_DISABLE_METRICS: "1",
+    BD_DISABLE_EVENT_FLUSH: "1",
+  })
 })
 
 test("C2: each token dir is fresh, 0700, with a 0600 token", () => {

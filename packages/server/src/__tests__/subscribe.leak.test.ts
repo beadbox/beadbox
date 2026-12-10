@@ -27,6 +27,7 @@ import { promisify } from "node:util"
 
 import { start, stop } from "../handlers/subscribe"
 import { _activeIds, _resetWriter, _setWriter } from "../handlers/subscribe-internals"
+import { bdEnv } from "../lib/bd-env"
 import { __getPoolCacheSize } from "../lib/dolt-pool"
 
 const execFileAsync = promisify(execFile)
@@ -49,9 +50,12 @@ afterEach(async () => {
 // bb-yelc defense-in-depth: strip git's hook-injected GIT_* env so this
 // fixture works under the husky pre-push hook even if the hook-level
 // strip is removed. See activity.unit.test.ts NO_GIT_ENV for context.
-const NO_GIT_ENV = Object.fromEntries(
-  Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
-) as NodeJS.ProcessEnv
+const NO_GIT_ENV = bdEnv(
+  undefined,
+  Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+  ) as NodeJS.ProcessEnv,
+)
 
 async function bdInit(): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), "p1-6-leak-"))

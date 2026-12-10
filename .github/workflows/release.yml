@@ -65,6 +65,8 @@ concurrency:
 env:
   RUST_BACKTRACE: 1
   HUSKY: "0"
+  BD_DISABLE_METRICS: "1"
+  BD_DISABLE_EVENT_FLUSH: "1"
   # "build" when called from build-main.yml, "release" otherwise.
   BUILD_MODE: ${{ inputs.mode || 'release' }}
   # Normalize tag name across push and workflow_dispatch triggers (empty in build mode)

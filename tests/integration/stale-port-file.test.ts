@@ -21,6 +21,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "fs"
 import { join } from "path"
 import { tmpdir } from "os"
 import {
+  childEnv,
   createManagedDoltServer,
   seedServerWorkspace,
   findBd,
@@ -45,7 +46,7 @@ function bdExec(
   args: string[],
   options?: { doltPort?: number; expectFailure?: boolean },
 ): { status: number; stdout: string; stderr: string } {
-  const env: NodeJS.ProcessEnv = { ...process.env }
+  const env: NodeJS.ProcessEnv = childEnv()
   // Remove any inherited BEADS_DOLT_SERVER_PORT so tests control it explicitly
   delete env.BEADS_DOLT_SERVER_PORT
   if (options?.doltPort !== undefined) {

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { findFreePort } from "./e2e/fixtures/dolt-server"
+import { BD_NO_TELEMETRY_ENV } from "./packages/server/src/lib/bd-env"
 
 // Headless harness (beadbox-r72.3, systemdesign §7.2): Playwright drives a
 // production-shape test build of the real bundle against a real sidecar, one
@@ -12,6 +13,10 @@ import { findFreePort } from "./e2e/fixtures/dolt-server"
 // Everything below is decided ONCE, in the main process, and cached into
 // process.env so global setup, every worker and teardown see the same values
 // (workers re-evaluate this file).
+
+// Keep bd telemetry off for globalSetup, every Playwright worker, and any bd
+// spawned under this run (even if invoked directly via `playwright test`).
+Object.assign(process.env, BD_NO_TELEMETRY_ENV)
 
 // One fresh directory per run: a scratch HOME for every spawned process,
 // template and per-worker Dolt data, workspaces, synthetic registries, logs and

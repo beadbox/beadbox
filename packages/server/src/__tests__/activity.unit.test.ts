@@ -14,6 +14,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { getActivityEvents, getActivityEventsSince, listBeadsByStatus } from "../handlers/activity"
+import { bdEnv } from "../lib/bd-env"
 
 // Every call here runs the real bd, which may start the workspace's Dolt
 // server; on a loaded machine (load average 25-50) one call can exceed bun's
@@ -23,7 +24,7 @@ setDefaultTimeout(30_000)
 
 let bdAvailable = true
 try {
-  execFileSync("bd", ["--version"], { stdio: "ignore" })
+  execFileSync("bd", ["--version"], { stdio: "ignore", env: bdEnv() })
 } catch {
   bdAvailable = false
 }
@@ -35,9 +36,12 @@ try {
 // GIT_DIR". The hook itself strips them (.husky/pre-push), but strip
 // here too so the file is safe to run from any orchestrator (CI, IDE,
 // `bun test ...` from a polluted shell, etc.).
-const NO_GIT_ENV = Object.fromEntries(
-  Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
-) as NodeJS.ProcessEnv
+const NO_GIT_ENV = bdEnv(
+  undefined,
+  Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+  ) as NodeJS.ProcessEnv,
+)
 
 // Single shared workspace per file. The activity handlers are read-only on
 // the workspace state, and `bd init` against a fresh tmpdir takes ~10s

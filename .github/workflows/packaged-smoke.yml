@@ -38,6 +38,10 @@ on:
 permissions:
   contents: read
 
+env:
+  BD_DISABLE_METRICS: "1"
+  BD_DISABLE_EVENT_FLUSH: "1"
+
 jobs:
   smoke:
     name: Packaged app smoke (macOS arm64, ${{ matrix.tag }})

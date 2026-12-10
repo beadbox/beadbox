@@ -227,12 +227,26 @@ describe("console.run — child-process invocation contract", () => {
     expect(execCalls[0]!.args).toEqual(["search", "needle in haystack"])
   })
 
-  test("passes a 10s timeout + 10MB maxBuffer in options", async () => {
+  test("passes a 10s timeout + 10MB maxBuffer + bd telemetry-off env in options", async () => {
     execCalls.length = 0
     await run({ args: ["list"] })
-    const opts = execCalls[0]!.options as { timeout?: number; maxBuffer?: number }
+    const opts = execCalls[0]!.options as {
+      timeout?: number
+      maxBuffer?: number
+      env?: NodeJS.ProcessEnv
+    }
     expect(opts.timeout).toBe(10_000)
     expect(opts.maxBuffer).toBe(10 * 1024 * 1024)
+    expect(opts.env?.BD_DISABLE_METRICS).toBe("1")
+    expect(opts.env?.BD_DISABLE_EVENT_FLUSH).toBe("1")
+
+    execCalls.length = 0
+    await run({ args: ["list"], db: "server://127.0.0.1:3307/beads" })
+    const serverOpts = execCalls[0]!.options as { env?: NodeJS.ProcessEnv }
+    expect(serverOpts.env?.BD_DISABLE_METRICS).toBe("1")
+    expect(serverOpts.env?.BD_DISABLE_EVENT_FLUSH).toBe("1")
+    expect(serverOpts.env?.BEADS_DOLT_SERVER_HOST).toBe("127.0.0.1")
+    expect(serverOpts.env?.BEADS_DOLT_SERVER_PORT).toBe("3307")
   })
 
   test("surfaces child-process error fields without losing exitCode", async () => {

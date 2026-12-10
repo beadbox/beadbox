@@ -13,6 +13,7 @@
 import { type ChildProcess, spawn, spawnSync } from "child_process"
 import { isAbsolute, join } from "path"
 import type { Page } from "@playwright/test"
+import { bdEnv } from "../../packages/server/src/lib/bd-env"
 
 /** Mirrors StreamData in packages/client/src/lib/test-transport.ts: `{ eof: true }` ends the current child's stream. */
 type StreamData = string | { eof: true } | null
@@ -121,7 +122,7 @@ export class SidecarBridge {
     const [file, ...args] = this.command
     const child = spawn(file, args, {
       cwd: this.options.repoRoot,
-      env: { ...process.env, ...this.options.env },
+      env: bdEnv(this.options.env),
       stdio: ["pipe", "pipe", "pipe"],
     })
     this.child = child

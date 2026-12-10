@@ -8,6 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
+import { bdEnv } from "../../lib/bd-env"
 
 const runBd = promisify(execFile)
 
@@ -60,7 +61,7 @@ export function _cleanEnvForTesting(
   parentEnv: NodeJS.ProcessEnv,
   extras: NodeJS.ProcessEnv = {},
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...parentEnv, ...extras }
+  const env: NodeJS.ProcessEnv = bdEnv(extras, parentEnv)
   for (const key of Object.keys(env)) {
     if (key.startsWith("GIT_")) delete env[key]
   }

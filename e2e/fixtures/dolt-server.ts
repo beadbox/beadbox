@@ -15,9 +15,9 @@ import {
   rmSync,
   writeFileSync,
 } from "fs"
-import { createConnection } from "net"
 import { basename, dirname, join } from "path"
 import { homedir, tmpdir } from "os"
+import { bdEnv } from "../../packages/server/src/lib/bd-env"
 
 /** Synchronous sleep without spawning a child process. */
 function sleepMs(ms: number): void {
@@ -66,11 +66,11 @@ const DOLT_PATH = findDolt()
  * Environment for the bd and Dolt processes these helpers spawn. The headless
  * harness (beadbox-r72.3) sets E2E_HOME to a scratch home per run, so no child
  * can read or write the real home (bd's registry, ~/.beadbox, Dolt's global
- * config). Without E2E_HOME this is process.env, as before.
+ * config). Always switches bd telemetry off via the shared bdEnv() builder.
  */
 export function childEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const home = process.env.E2E_HOME ? { HOME: process.env.E2E_HOME } : {}
-  return { ...process.env, ...home, ...extra }
+  return bdEnv({ ...home, ...extra })
 }
 
 // ---------------------------------------------------------------------------

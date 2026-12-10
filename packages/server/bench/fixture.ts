@@ -11,6 +11,7 @@
 // (lengths only; the words are generated).
 
 import { execFileSync } from "node:child_process"
+import { bdEnv as baseBdEnv } from "../src/lib/bd-env"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -68,7 +69,7 @@ function fixtureParent(): string {
 }
 
 function bdEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env }
+  const env = baseBdEnv()
   delete env.BEADS_DIR
   delete env.BEADS_DB
   return env

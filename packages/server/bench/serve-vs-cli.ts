@@ -28,6 +28,7 @@ import {
   listDependents,
   showBead,
 } from "../src/lib/bd"
+import { bdEnv } from "../src/lib/bd-env"
 import { serveReadEligibility } from "../src/lib/serve-eligibility"
 import { type Fixture, makeFixture } from "./fixture"
 
@@ -139,7 +140,7 @@ async function startServe(bd: string, dir: string): Promise<Serve> {
   const token = randomBytes(32).toString("base64url")
   const tokenFile = join(tokenDir, "token")
   writeFileSync(tokenFile, `${token}\n`, { mode: 0o600, flag: "wx" })
-  const env = { ...process.env }
+  const env = bdEnv()
   delete env.BEADS_DIR
   delete env.BEADS_DB
   const child = spawn(bd, ["serve", "--addr", "127.0.0.1:0", "--auth-token-file", tokenFile], {
@@ -264,7 +265,7 @@ function wrapperListArgv(f: Fixture): { argv: string[]; cwd: string; env: NodeJS
   return {
     argv: ["--db", join(f.beadsDir, "dolt"), "list", "--status", "all", "--limit", "0", "--flat", "--json"],
     cwd: f.dir,
-    env: { ...process.env, BEADS_DOLT_SERVER_PORT: port },
+    env: bdEnv({ BEADS_DOLT_SERVER_PORT: port }),
   }
 }
 
@@ -306,7 +307,7 @@ interface Plan {
 }
 
 function write(bd: string, dir: string, id: string, status: string): void {
-  execFileSync(bd, ["update", id, "--status", status], { cwd: dir, stdio: "ignore" })
+  execFileSync(bd, ["update", id, "--status", status], { cwd: dir, env: bdEnv(), stdio: "ignore" })
 }
 
 async function cliSession(a: Args, f: Fixture, plan: Plan, run: number, obs: Observed): Promise<SessionTiming> {
@@ -421,7 +422,7 @@ function compare(cli: Observed, serve: Observed): string[] {
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2))
   const sha256 = createHash("sha256").update(readFileSync(a.bd)).digest("hex")
-  const bdVersion = execFileSync(a.bd, ["--version"]).toString().trim()
+  const bdVersion = execFileSync(a.bd, ["--version"], { env: bdEnv() }).toString().trim()
   const doltVersion = execFileSync("dolt", ["version"]).toString().split("\n")[0].trim()
   const machine = execFileSync("sysctl", ["-n", "hw.model"]).toString().trim()
   const eligibility = serveReadEligibility(

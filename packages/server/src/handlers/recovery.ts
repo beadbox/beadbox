@@ -168,6 +168,7 @@ export async function migrateToServerMode(
     const { stdout, stderr } = await execFileAsync(bdPath, [...args, "--db", normalizedDb], {
       timeout: timeoutMs,
       cwd,
+      env: buildEnv({ db: databasePath }),
     })
     return { stdout: stdout.trim(), stderr: stderr.trim() }
   }

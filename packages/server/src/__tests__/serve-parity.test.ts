@@ -14,6 +14,7 @@ import { join } from "node:path"
 import { getCustomStatusList } from "../handlers/beads"
 import { getBeadDetail, getBlocksDependencies, getEpics } from "../handlers/epics"
 import { __resetBdPathCache } from "../lib/bd"
+import { bdEnv } from "../lib/bd-env"
 import { invalidateEpicCache } from "../lib/epic-cache"
 import { __resetServeReads, __serveReadsState, __settleServeStarts } from "../lib/serve-reads"
 
@@ -28,7 +29,8 @@ let dir = ""
 let beadsDir = ""
 let regDir = ""
 let ids: string[] = []
-const bd = (args: string[]) => execFileSync(BD as string, args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] }).toString()
+const bd = (args: string[]) =>
+  execFileSync(BD as string, args, { cwd: dir, env: bdEnv(), stdio: ["ignore", "pipe", "pipe"] }).toString()
 
 function registry(serveReads: boolean): void {
   writeFileSync(

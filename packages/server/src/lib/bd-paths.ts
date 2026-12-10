@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from "fs"
 import { homedir } from "os"
 import { join } from "path"
+import { bdEnv } from "./bd-env"
 import { validateBdPathStatic } from "./bd-path-validation"
 import { readSavedBdPath } from "./bd-preferences"
 import { execFileAsync } from "./exec"
@@ -61,6 +62,7 @@ export async function validateBdPath(path: string): Promise<string> {
       timeout: 5000,
       killSignal: "SIGKILL",
       maxBuffer: 64 * 1024,
+      env: bdEnv(),
     }))
   } catch {
     throw new Error("Could not read bd version (probe failed or timed out)")

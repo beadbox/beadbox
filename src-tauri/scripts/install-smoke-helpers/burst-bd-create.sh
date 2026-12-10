@@ -29,6 +29,7 @@
 # which is what addendum 1 + bb-vy13.6 / bb-cqpc.4 worried about.
 
 set -euo pipefail
+export BD_DISABLE_METRICS=1 BD_DISABLE_EVENT_FLUSH=1
 
 if ! command -v bd >/dev/null 2>&1; then
   echo "::error::bd CLI not on PATH" >&2

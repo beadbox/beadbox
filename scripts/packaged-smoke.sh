@@ -22,6 +22,7 @@
 #   not public yet.
 
 set -uo pipefail
+export BD_DISABLE_METRICS=1 BD_DISABLE_EVENT_FLUSH=1
 
 APP=${1:?path to Beadbox.app}
 TAG=${2:?release tag, e.g. v0.27.0}
@@ -131,6 +132,7 @@ else
 fi
 
 open -n --env "BEADBOX_LOG_PATH=$LOG" --env "BEADBOX_REGISTRY_PATH=$REGISTRY" --env "BD_PATH=$BD" \
+  --env "BD_DISABLE_METRICS=1" --env "BD_DISABLE_EVENT_FLUSH=1" \
   --env "BEADBOX_SMOKE_VIEWS=$SMOKE_TARGETS" "$APP" \
   || { fail "launch: open failed"; exit 1; }
 APP_PID=""

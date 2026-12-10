@@ -24,6 +24,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { execFileSync, spawn, spawnSync } from "node:child_process"
+import { bdEnv } from "../lib/bd-env"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -366,7 +367,7 @@ function cleanEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env))
     if (!k.startsWith("GIT_") && !k.startsWith("BEADS_")) env[k] = v
-  return env
+  return bdEnv(undefined, env)
 }
 
 describe.skipIf(!realBd)(
