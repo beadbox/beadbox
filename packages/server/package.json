@@ -17,6 +17,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./bd-argv": "./src/lib/bd-argv.ts",
     "./handlers": "./src/handlers/index.ts",
     "./subscribe-protocol": "./src/subscribe-protocol.ts"
   },

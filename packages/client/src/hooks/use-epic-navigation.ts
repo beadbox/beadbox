@@ -17,6 +17,7 @@ import {
   setExpandedEpics as setStoredExpandedEpics,
   setSeenSteps,
   setSelectedBead as setStoredSelectedBead,
+  subscribeSelectedBead,
 } from "@/lib/local-storage"
 import { stepExpansionChanges } from "@/lib/molecule-phases"
 import { isMoleculePresentation } from "@/lib/molecule-presentation"
@@ -127,6 +128,7 @@ export function useEpicNavigation(opts: UseEpicNavigationOpts) {
     setExpandedEpicsState(new Set(storedEpics.length > 0 ? storedEpics : ["_standalone"]))
     setExpandedBeadsState(new Set(getStoredExpandedBeads()))
     setBeadIdParam(getStoredSelectedBead())
+    return subscribeSelectedBead(setBeadIdParam)
   }, [])
 
   // beadbox-e04o.2: a molecule's steps open on first sight unless finished,
@@ -385,7 +387,6 @@ export function useEpicNavigation(opts: UseEpicNavigationOpts) {
       // User pressed back: close detail view
       if (mobileHistoryPushedRef.current) {
         mobileHistoryPushedRef.current = false
-        setBeadIdParam(null)
         setStoredSelectedBead(null)
       }
     }
@@ -413,7 +414,6 @@ export function useEpicNavigation(opts: UseEpicNavigationOpts) {
         window.history.pushState({ mobileDetail: true }, "")
         mobileHistoryPushedRef.current = true
       }
-      setBeadIdParam(bead.id)
       setStoredSelectedBead(bead.id)
       // Mark bead as read
       onBeadRead(bead.id, bead)
@@ -428,7 +428,6 @@ export function useEpicNavigation(opts: UseEpicNavigationOpts) {
         window.history.pushState({ mobileDetail: true }, "")
         mobileHistoryPushedRef.current = true
       }
-      setBeadIdParam(beadId)
       setStoredSelectedBead(beadId)
       // Mark bead as read (find bead from navigable items)
       const item = navigableItems.find((ni) => ni.id === beadId)
@@ -450,12 +449,11 @@ export function useEpicNavigation(opts: UseEpicNavigationOpts) {
     sessionStorage.removeItem("beadbox-nav-from-activity")
     // If we pushed a history entry for mobile detail, pop it via history.back().
     // The popstate handler will see mobileHistoryPushedRef is still true,
-    // clear it, and call setBeadIdParam(null).
+    // clear it, and clear the selection.
     if (isMobileLayout && mobileHistoryPushedRef.current) {
       window.history.back()
       return
     }
-    setBeadIdParam(null)
     setStoredSelectedBead(null)
   }, [isMobileLayout, selectedBead])
 

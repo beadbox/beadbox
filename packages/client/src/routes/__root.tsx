@@ -6,6 +6,8 @@ import { StartupGate, useWorkspaceGate } from "../components/startup-gate"
 import { StatusColorsMount } from "../components/status-colors-mount"
 import { Toaster } from "../components/ui/sonner"
 import { WorkspaceRailPanel } from "../components/workspace-rail-panel"
+import { subscribeDeepLinks } from "../lib/deep-link"
+import { setSelectedBead } from "../lib/local-storage"
 import { PostHogProvider } from "../lib/posthog-provider"
 import { runSmokeProbe } from "../lib/smoke-probe"
 import { useChangeSubscription } from "../lib/subscribe"
@@ -74,9 +76,24 @@ function RootLayout() {
       </div>
       <Toaster position="bottom-right" theme="dark" />
       <DevBadge />
+      <DeepLinkMount />
       <SmokeProbeMount />
     </PostHogProvider>
   )
+}
+
+// Keep the listener mounted while other routes or the startup gate are visible.
+export function DeepLinkMount() {
+  const router = useRouter()
+  useEffect(
+    () =>
+      subscribeDeepLinks((id) => {
+        setSelectedBead(id)
+        if (router.state.location.pathname !== "/") void router.navigate({ to: "/" })
+      }),
+    [router],
+  )
+  return null
 }
 
 // beadbox-79a: the packaged smoke's view probe. Outside StartupGate so it can

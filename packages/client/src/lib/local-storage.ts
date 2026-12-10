@@ -680,6 +680,15 @@ export function getSelectedBead(): string | null {
   return null
 }
 
+const selectionListeners = new Set<(id: string | null) => void>()
+
+export function subscribeSelectedBead(listener: (id: string | null) => void): () => void {
+  selectionListeners.add(listener)
+  return () => {
+    selectionListeners.delete(listener)
+  }
+}
+
 export function setSelectedBead(id: string | null): void {
   if (typeof window === "undefined") return
 
@@ -692,6 +701,7 @@ export function setSelectedBead(id: string | null): void {
   } catch {
     // sessionStorage might be full or disabled
   }
+  for (const listener of selectionListeners) listener(id)
 }
 
 export function getExpandedBeads(): string[] {
