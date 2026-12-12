@@ -21,6 +21,7 @@ import { MoleculePhaseView } from "@/components/molecule-phase-view"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useViewport } from "@/hooks/use-viewport"
 import { getStatusConfig, PillBadge, priorityConfig } from "@/lib/badge-config"
+import { findBeadById } from "@/lib/epic-tree-utils"
 import { getArchiveExpanded, setArchiveExpanded } from "@/lib/local-storage"
 import { computeStepGroups, isStepFinished, stepCount } from "@/lib/molecule-phases"
 import { isMoleculePresentation } from "@/lib/molecule-presentation"
@@ -185,20 +186,20 @@ export function EpicTree({
     return null
   }
 
-  const draggedEpic = draggedBeadId
-    ? [epics, milestones, molecules, convoys, backlogEpics, archivedEpics]
-        .map((group) => findEpicById(draggedBeadId, group))
-        .find((epic) => epic !== null)
+  // A P4 child can be in the active tree even when there is no Backlog section.
+  const hasBacklog = backlogEpics.length > 0 || backlogBeads.length > 0
+  const draggedItem = draggedBeadId
+    ? findBeadById([...epics, ...milestones, ...molecules, ...convoys], draggedBeadId)
     : null
   const isBacklogItem = Boolean(
     draggedBeadId &&
-      (draggedEpic?.priority === "backlog" ||
+      (draggedItem?.priority === "backlog" ||
         isInEpicTree(draggedBeadId, backlogEpics) ||
         isInBeadTree(draggedBeadId, backlogBeads)),
   )
   const isArchivedItem = Boolean(
     draggedBeadId &&
-      (draggedEpic?.labels?.includes("archived") ||
+      (draggedItem?.labels?.includes("archived") ||
         isInEpicTree(draggedBeadId, archivedEpics) ||
         isInBeadTree(draggedBeadId, archivedBeads)),
   )
@@ -692,8 +693,8 @@ export function EpicTree({
         </div>
       )}
 
-      {/* Backlog drop zone - hide when dragging from backlog or archive */}
-      {draggedBeadId && onBacklog && !isBacklogItem && !isArchivedItem && (
+      {/* With no Backlog section, its restore target belongs here instead. */}
+      {draggedBeadId && onBacklog && !isArchivedItem && (!isBacklogItem || !hasBacklog) && (
         <div
           className={cn(
             "mt-2 border-2 border-dashed rounded-lg p-4 transition-colors",
@@ -710,7 +711,7 @@ export function EpicTree({
             try {
               const data = JSON.parse(e.dataTransfer.getData("application/x-bead-move"))
               if (data.beadId) {
-                onBacklog(data.beadId, true)
+                onBacklog(data.beadId, !isBacklogItem)
               }
             } catch {
               // Invalid drag data
@@ -720,7 +721,9 @@ export function EpicTree({
         >
           <div className="flex items-center justify-center gap-2 text-muted-foreground">
             <Inbox className="h-4 w-4" />
-            <span className="text-sm">Drop here to move to backlog</span>
+            <span className="text-sm">
+              {isBacklogItem ? "Drop here to restore from backlog" : "Drop here to move to backlog"}
+            </span>
           </div>
         </div>
       )}
@@ -789,7 +792,7 @@ export function EpicTree({
       )}
 
       {/* Backlog section */}
-      {(backlogEpics.length > 0 || backlogBeads.length > 0) && (
+      {hasBacklog && (
         <div
           className={cn(
             "mt-6 rounded-lg transition-colors",
