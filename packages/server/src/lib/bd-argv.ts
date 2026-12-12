@@ -236,6 +236,15 @@ export function buildOpenGateListArgs(): string[] {
 }
 
 /**
+ * Build argv for `bd memories`: every persistent memory in the workspace.
+ * Fixed argv — no caller input reaches the command line; keyword filtering
+ * runs client-side over the parsed entries.
+ */
+export function buildMemoriesListArgs(): string[] {
+  return ["memories"]
+}
+
+/**
  * Guard a free-form value that must occupy a positional slot (e.g. the value
  * of `bd config set <key> <value>`), where neither the --flag=value form nor
  * a "--" terminator is available. Anything starting with "-" would be lexed

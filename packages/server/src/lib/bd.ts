@@ -15,6 +15,7 @@ import { __resetBdPathCache, COMMON_BD_PATHS, resolveBdPath as getBdPath } from 
 import { bdEnv } from "./bd-env"
 import { readMetadataPortSync, readPortFileSync } from "./dolt-port-file"
 import { blocksMapFromIssues } from "./blocks-map"
+import { parseMemoriesOutput } from "./memories"
 import { getWorkspaceWriteMarkerPaths } from "./dolt-write-marker"
 import {
   assertCommentId,
@@ -26,6 +27,7 @@ import {
   assertSafeVarName,
   buildCommentArgs,
   buildGateResolveArgs,
+  buildMemoriesListArgs,
   buildOpenGateListArgs,
   buildUpdateArgs,
   flagArg,
@@ -39,6 +41,7 @@ import type {
   CookedFormula,
   FormulaDetail,
   FormulaSummary,
+  MemoryEntry,
   MoleculeCard,
   MoleculeEdge,
   MoleculeGraph,
@@ -949,6 +952,12 @@ export async function resolveGate(
 // bd prints `null` when no gate is open.
 export async function listOpenGates(options: BdOptions = {}): Promise<BdBead[]> {
   return (await bdExec<BdBead[] | null>(buildOpenGateListArgs(), options)) ?? []
+}
+
+// Persistent workspace memories (`bd memories --json`, injected at session start by `bd prime`).
+export async function listMemories(options: BdOptions = {}): Promise<MemoryEntry[]> {
+  const raw = await bdExec<unknown>(buildMemoriesListArgs(), options)
+  return parseMemoriesOutput(raw)
 }
 
 // Reopen a bead
