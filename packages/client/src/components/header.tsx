@@ -15,6 +15,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpCircle,
+  BookOpen,
   ChartGantt,
   Circle,
   FlaskConical,
@@ -350,6 +351,23 @@ export function Header({
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>Chart ⌘5</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => navigateTo("memories", "tab")}
+                    className={cn(
+                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
+                      pathname === "/memories"
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                    )}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Memories
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Memories</TooltipContent>
               </Tooltip>
               {hasTrains && (
               <Tooltip>

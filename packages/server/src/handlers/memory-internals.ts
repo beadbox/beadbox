@@ -33,6 +33,7 @@ export const MEMORY_VIEWS = [
   "activity",
   "chart",
   "formulas",
+  "memories",
   "trains",
   "waiting",
   "workspaces",
