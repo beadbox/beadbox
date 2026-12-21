@@ -292,7 +292,13 @@ export function useBeadActions(opts: UseBeadActionsOpts) {
         toast("Milestones stay in Milestones")
         return
       }
-      const isInBacklog = bead?.priority === "backlog"
+      // Note: bead?.parentId is undefined for top-level beads; coerce to
+      // null so the equality matches newParentId's null sentinel for the
+      // _toplevel/_standalone targets.
+      const currentParentId = bead?.parentId || null
+      // #80: only parentless P4 items sit in Backlog; a P4 child with a
+      // parent stays in the active tree and keeps its priority on a move.
+      const isInBacklog = bead?.priority === "backlog" && currentParentId === null
       const isInArchive = bead?.labels?.includes("archived")
 
       // bb-ijuq (ported from main 977f8fd via bb-qyxr): client-side guard
@@ -301,10 +307,6 @@ export function useBeadActions(opts: UseBeadActionsOpts) {
       // already top-level), bd rejects with "dependency already exists".
       // Detect the no-op upstream so the rejection never fires — PostHog
       // flagged 11 events of this class on v0.24.1.
-      // Note: bead?.parentId is undefined for top-level beads; coerce to
-      // null so the equality matches newParentId's null sentinel for the
-      // _toplevel/_standalone targets.
-      const currentParentId = bead?.parentId ?? null
       if (
         bead &&
         currentParentId === newParentId &&
