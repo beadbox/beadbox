@@ -1,7 +1,6 @@
-// beadbox-44u: the Backlog section lists each P4 bead exactly once. A P4 bead
-// under a P4 (Backlog) epic appears only inside that epic's row; a P4 bead
-// under an active epic, or with no parent, appears only in the loose table.
-// An epic row's n/m describes exactly what its expansion contains.
+// beadbox-44u + #80: backlog priority selects the lane of a root, not
+// the parent of a child. Each bead appears once, and the epic's n/m includes
+// its whole visible subtree, even when a child is P4.
 
 import { afterEach, expect, mock, test } from "bun:test"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
@@ -65,8 +64,7 @@ function fixture() {
 
 function looseIds(): string[] {
   const { all } = fixture()
-  const { backlogEpics } = partitionInactiveEpics(all)
-  return collectBacklogBeads(all, backlogEpics).map((b) => b.id)
+  return collectBacklogBeads(all).map((b) => b.id)
 }
 
 test("AC1: a P4 bead under a P4 epic is not in the loose table, at any depth inside that epic", () => {
@@ -75,14 +73,24 @@ test("AC1: a P4 bead under a P4 epic is not in the loose table, at any depth ins
   expect(loose).not.toContain("t4")
 })
 
-test("AC2: a P4 bead under an active epic is in the loose table", () => {
-  expect(looseIds()).toContain("t2")
+test("P4 children of active and nested epics stay out of the loose table", () => {
+  const loose = looseIds()
+  expect(loose).not.toContain("t2")
+  expect(loose).not.toContain("t7")
 })
 
-test("AC2: a P4 bead under a P4 epic NESTED in an active milestone stays in the loose table", () => {
-  // That nested epic is rendered in the active tree (beadbox-51m) with its P4
-  // children filtered out, so the loose table is the only place they appear.
-  expect(looseIds()).toContain("t7")
+test("only standalone roots change lanes; neither lane leaks archived subtasks", () => {
+  const standalone = epic("_standalone", "epic", "medium")
+  const active = bead("active", "medium")
+  const deferred = bead("deferred", "backlog")
+  const archived = { ...bead("archived", "backlog"), labels: ["archived"] }
+  active.children = [bead("active-child", "backlog")]
+  deferred.children = [bead("deferred-child", "backlog"), archived]
+  standalone.children = [active, deferred, { ...archived, id: "archived-root" }]
+
+  expect(filterActiveEpicTree(standalone).children).toEqual([active])
+  expect(collectBacklogBeads([standalone])).toEqual([{ ...deferred, children: [deferred.children[0]] }])
+  expect(deferred.children).toHaveLength(2)
 })
 
 test("AC3: a P4 bead with no parent is in the loose table; non-P4 beads never are", () => {
@@ -94,8 +102,15 @@ test("AC3: a P4 bead with no parent is in the loose table; non-P4 beads never ar
 
 test("rendered: every P4 bead appears exactly once, under the right parent, and n/m matches the expansion", () => {
   const { sorted, milestones, all } = fixture()
+  const parent = sorted[0]
+  parent.children[0].status = "closed"
+  parent.children[1].children = [
+    bead("sub1", "medium"),
+    bead("sub2", "backlog"),
+    { ...bead("hidden", "backlog"), labels: ["archived"] },
+  ]
   const { backlogEpics } = partitionInactiveEpics(all)
-  const backlogBeads = collectBacklogBeads(all, backlogEpics)
+  const backlogBeads = collectBacklogBeads(all)
   const active = sorted.filter((e) => e.priority !== "backlog" && e.id !== "_standalone").map(filterActiveEpicTree)
   const expanded = new Set(["E4", "N4", "E1", "M", "N5"])
 
@@ -106,10 +121,17 @@ test("rendered: every P4 bead appears exactly once, under the right parent, and 
       backlogEpics={backlogEpics}
       backlogBeads={backlogBeads}
       expandedEpics={expanded}
+      expandedBeads={new Set(["t2"])}
       onToggleEpic={mock(() => {})}
       onBeadClick={mock(() => {})}
     />,
   )
+  // The entire branch must be reachable without opening Backlog (#80).
+  const underParent = container.querySelector('[data-item-id="E1"]')
+  for (const id of ["t2", "sub1", "sub2"]) {
+    expect(underParent?.querySelectorAll(`[data-item-id="${id}"]`)).toHaveLength(1)
+  }
+  expect(container.querySelectorAll('[data-item-id="hidden"]')).toHaveLength(0)
   // The Backlog section starts collapsed; open it the way a user does.
   const header = screen.getByText("Backlog").closest("button")
   expect(header).not.toBeNull()
@@ -119,15 +141,34 @@ test("rendered: every P4 bead appears exactly once, under the right parent, and 
     container.querySelector(`[data-item-id="${epicId}"]`)?.querySelector(`[data-item-id="${id}"]`) != null
 
   // Each P4 bead exactly once (AC1-AC3).
-  for (const id of ["t1", "t4", "t2", "t3", "t7"]) expect({ id, rows: rows(id) }).toEqual({ id, rows: 1 })
+  for (const id of ["t1", "t4", "t2", "t3", "t7", "sub1", "sub2"]) expect({ id, rows: rows(id) }).toEqual({ id, rows: 1 })
   // AC1: the backlog epic's subtree is rendered under its row.
   expect(within("E4", "t1")).toBe(true)
   expect(within("E4", "t4")).toBe(true)
-  // AC2: the active epic shows its non-P4 child and not its P4 one.
   expect(within("E1", "t5")).toBe(true)
-  expect(within("E1", "t2")).toBe(false)
-  // AC4 (revised): n/m counts exactly what the expansion contains.
-  // E4: t1 + t4 (via N4) = 0/2. E1 (active): t5 only = 0/1; t2 is not counted.
+  expect(within("E1", "t2")).toBe(true)
+  expect(within("N5", "t7")).toBe(true)
+  // E4: t1 + t4 (via N4). E1: closed t5 + open t2 and its two live subtasks.
   expect(container.querySelector('[data-item-id="E4"]')?.textContent).toContain("0/2")
-  expect(container.querySelector('[data-item-id="E1"]')?.textContent).toContain("0/1")
+  expect(underParent?.textContent).toContain("1/4")
+})
+
+test("dragging a nested P4 bead offers restore even when there are no Backlog roots", () => {
+  const { sorted } = fixture()
+  const onBacklog = mock(() => {})
+  render(
+    <EpicTree
+      epics={[sorted[0]]}
+      expandedEpics={new Set(["E1"])}
+      onToggleEpic={mock(() => {})}
+      onBeadClick={mock(() => {})}
+      draggedBeadId="t2"
+      onBacklog={onBacklog}
+    />,
+  )
+  expect(screen.queryAllByText("Drop here to move to backlog")).toHaveLength(0)
+  fireEvent.drop(screen.getByText("Drop here to restore from backlog"), {
+    dataTransfer: { getData: () => JSON.stringify({ beadId: "t2" }) },
+  })
+  expect(onBacklog).toHaveBeenCalledWith("t2", false)
 })

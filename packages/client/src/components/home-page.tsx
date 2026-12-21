@@ -83,43 +83,15 @@ export function partitionInactiveEpics(roots: Epic[]): {
   }
 }
 
-/**
- * The Backlog section's loose "Beads" table: P4 beads from anywhere in the
- * tree, EXCEPT inside an epic the Backlog section itself renders
- * (`backlogEpics`). That epic's row shows its whole subtree, so collecting
- * from it as well would list each of its P4 beads twice (beadbox-44u). A P4
- * epic nested in an active milestone is not one of those: it stays in the
- * active tree with its P4 beads filtered out, so they are collected here.
- */
-export function collectBacklogBeads(epics: Epic[], backlogEpics: Epic[]): Bead[] {
-  const renderedInBacklog = new Set(backlogEpics.map((epic) => epic.id))
-  const result: Bead[] = []
-
-  function extractBackloggedBeads(beads: Bead[]) {
-    for (const bead of beads) {
-      if (isBacklogged(bead) && !isArchived(bead)) {
-        result.push(bead)
-      }
-      if (bead.children) {
-        extractBackloggedBeads(bead.children)
-      }
-    }
-  }
-
-  function extractFromEpic(epic: Epic) {
-    if (renderedInBacklog.has(epic.id)) return
-    if (epic.children) {
-      extractBackloggedBeads(epic.children)
-    }
-    if (epic.childEpics) {
-      epic.childEpics.forEach(extractFromEpic)
-    }
-  }
-
-  // Scan all epics (including standalone)
-  epics.forEach(extractFromEpic)
-
-  return result
+// #80: only _standalone's immediate children are loose roots. Their
+// descendants stay with them, just as children of real epics do.
+export function collectBacklogBeads(epics: Epic[]): Bead[] {
+  const standalone = epics.find((epic) => epic.id === "_standalone")
+  if (!standalone) return []
+  return withoutArchived({
+    ...standalone,
+    children: standalone.children.filter(isBacklogged),
+  }).children
 }
 
 /**
@@ -145,16 +117,11 @@ export function splitGroupedBeads(
 }
 
 export function filterActiveEpicTree(epic: Epic): Epic {
-  const filterBeads = (beads: Bead[]): Bead[] =>
-    beads
-      .filter((bead) => !isBacklogged(bead) && !isArchived(bead))
-      .map((bead) => (bead.children ? { ...bead, children: filterBeads(bead.children) } : bead))
-  return {
+  if (epic.id !== "_standalone") return withoutArchived(epic)
+  return withoutArchived({
     ...epic,
-    children: filterBeads(epic.children ?? []),
-    // beadbox-51m: archived child epics are shown in Archived instead.
-    childEpics: epic.childEpics?.filter((child) => !isArchived(child)).map(filterActiveEpicTree),
-  }
+    children: epic.children.filter((bead) => !isBacklogged(bead)),
+  })
 }
 
 export function collectGroupedVisibleBeads(
@@ -415,12 +382,9 @@ function BeadsEpicsViewer() {
     [sortedEpics],
   )
 
-  const backlogBeads = useMemo(
-    () => collectBacklogBeads(sortedEpics, backlogEpics),
-    [sortedEpics, backlogEpics],
-  )
+  const backlogBeads = useMemo(() => collectBacklogBeads(sortedEpics), [sortedEpics])
 
-  // Extract ALL archived beads from anywhere in the tree (mirrors backlogBeads pattern)
+  // Archived beads, unlike backlogged ones, leave their parent at any depth.
   const archivedBeads = useMemo(() => {
     const result: Bead[] = []
 
@@ -450,7 +414,7 @@ function BeadsEpicsViewer() {
     return result
   }, [sortedEpics])
 
-  // Child epics stay under their parent even when backlogged or archived.
+  // Priority only selects a section for roots. Archived items still move at any depth.
   const activeEpicsWithFilteredStandalone = useMemo(
     () => activeEpics.map(filterActiveEpicTree),
     [activeEpics],
