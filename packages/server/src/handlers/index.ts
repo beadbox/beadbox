@@ -27,6 +27,7 @@ import * as epics from "./epics"
 import * as formulas from "./formulas"
 import * as gates from "./gates"
 import * as health from "./health"
+import * as memories from "./memories"
 import * as memory from "./memory"
 import * as molecules from "./molecules"
 import * as recovery from "./recovery"
@@ -56,6 +57,7 @@ export const handlers = {
   formulas: wrapNamespace(formulas, "formulas"),
   gates: wrapNamespace(gates, "gates"),
   health: wrapNamespace(health, "health"),
+  memories: wrapNamespace(memories, "memories"),
   memory: wrapNamespace(memory, "memory"),
   molecules: wrapNamespace(molecules, "molecules"),
   recovery: wrapNamespace(recovery, "recovery"),

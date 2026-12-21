@@ -27,6 +27,7 @@ const VIEWS: Record<string, string> = {
   "/activity": "activity",
   "/chart": "chart",
   "/formulas": "formulas",
+  "/memories": "memories",
   "/trains": "trains",
   "/waiting": "waiting",
   "/workspaces": "workspaces",

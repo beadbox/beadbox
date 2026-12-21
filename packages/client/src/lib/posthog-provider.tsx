@@ -53,14 +53,41 @@ import { ensureBeadboxStamp } from "./window-globals"
   }
 }
 
-export function PostHogProvider({ children }: { children: React.ReactNode }) {
+export function buildPostHogInitOptions(apiHost = POSTHOG_HOST) {
+  return {
+    api_host: apiHost,
+    person_profiles: "identified_only" as const,
+    capture_pageview: false,
+    capture_pageleave: true,
+    autocapture: false,
+    capture_dead_clicks: false,
+    disable_session_recording: true,
+    capture_exceptions: true,
+  }
+}
+
+export function PostHogProvider({
+  children,
+  _testApiKey,
+  _testClient,
+}: {
+  children: React.ReactNode
+  _testApiKey?: string
+  _testClient?: {
+    init: (token: string, config?: Record<string, unknown>) => unknown
+    register: (props: Record<string, unknown>) => void
+    pageViewManager: { doPageView: (date: Date) => void }
+  }
+}) {
+  const apiKey = _testApiKey ?? POSTHOG_KEY
+  const client = _testClient ?? posthog
   const initRef = useRef(false)
   const gateListenerRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     if (initRef.current) return
 
-    if (!POSTHOG_KEY) {
+    if (!apiKey) {
       // Loud no-op: was silent in v0.25.0-rc.x and caused a 5-day telemetry
       // blackout (bb-aurr) that took multi-agent triage to surface.
       console.warn(
@@ -84,24 +111,16 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
     }
 
     initRef.current = true
-    posthog.init(POSTHOG_KEY, {
-      api_host: POSTHOG_HOST,
-      person_profiles: "identified_only",
-      capture_pageview: false,
-      capture_pageleave: true,
-      autocapture: false,
-      capture_exceptions: true,
-      enable_recording_console_log: true,
-    })
+    client.init(apiKey, buildPostHogInitOptions(POSTHOG_HOST))
     if (typeof window !== "undefined" && window.__BEADBOX__?.posthog) {
       window.__BEADBOX__.posthog.init = true
     }
 
     const platform = "__TAURI_INTERNALS__" in window ? "tauri" : "web"
     const appVersion = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? "unknown"
-    posthog.register({ app_version: appVersion, platform })
+    client.register({ app_version: appVersion, platform })
 
-    posthog.pageViewManager.doPageView(new Date())
+    client.pageViewManager.doPageView(new Date())
 
     // bb-07pe: distinct_id is now `<sanitized-username>-<stable-hash>` so
     // dashboard readers can identify users at a glance and override-list
@@ -193,9 +212,9 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
         gateListenerRef.current = null
       }
     }
-  }, [])
+  }, [apiKey, client])
 
-  if (!POSTHOG_KEY) {
+  if (!apiKey) {
     return <>{children}</>
   }
 

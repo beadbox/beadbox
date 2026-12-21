@@ -15,6 +15,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpCircle,
+  BookOpen,
   ChartGantt,
   Circle,
   FlaskConical,
@@ -26,11 +27,11 @@ import {
   Settings,
   TrainFront,
 } from "lucide-react"
-import { safeCapture } from "@/lib/posthog-safe"
-import { Fragment, useCallback, useEffect, useState } from "react"
-import type { AppHealth } from "../hooks/use-app-health"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useHasTrains } from "@/hooks/use-has-trains"
 import { useHasWaiting } from "@/hooks/use-waiting-gates"
+import { safeCapture } from "@/lib/posthog-safe"
+import type { AppHealth } from "../hooks/use-app-health"
 import { useViewport } from "../hooks/use-viewport"
 import { ERROR_CATEGORY_TITLES } from "../lib/epic-tree-utils"
 import {
@@ -138,6 +139,148 @@ function BeadboxLogoLoading({ size = 28 }: { size?: number }) {
   )
 }
 
+export type HeaderLayoutStage =
+  | "full"
+  | "active-label"
+  | "icons"
+  | "icons-no-beta"
+  | "icons-compact"
+
+export interface HeaderLayoutInput {
+  hasTrains: boolean
+  hasWaiting: boolean
+  isTablet: boolean
+  hasRefresh: boolean
+  hasSettings: boolean
+  hasUpdate: boolean
+  hasHealthDot: boolean
+}
+
+const STAGE_ORDER: readonly HeaderLayoutStage[] = [
+  "full",
+  "active-label",
+  "icons",
+  "icons-no-beta",
+  "icons-compact",
+]
+
+export const HEADER_STAGE_HYSTERESIS_PX = 16
+
+function rightControlsWidth(input: HeaderLayoutInput, includeBeta: boolean): number {
+  let width = 36 // Support Heart button (h-9 w-9)
+  let count = 1
+  if (includeBeta) {
+    width += 58 // Beta or vX.Y.Z badge
+    count++
+  }
+  if (input.hasRefresh) {
+    width += 36
+    count++
+  }
+  if (input.hasSettings) {
+    width += 36
+    count++
+  }
+  if (input.hasUpdate) {
+    width += 36
+    count++
+  }
+  if (input.hasHealthDot) {
+    width += 10
+    count++
+  }
+  return width + Math.max(0, count - 1) * 8
+}
+
+/** Minimum `<header>` width (px) required for a given layout stage to fit without overlap. */
+export function headerStageMinWidth(stage: HeaderLayoutStage, input: HeaderLayoutInput): number {
+  const outerPad = input.isTablet ? 32 : 48
+  const tabCount = 5 + (input.hasTrains ? 1 : 0) + (input.hasWaiting ? 1 : 0)
+  const fullTabs = 484 + (input.hasTrains ? 86 : 0) + (input.hasWaiting ? 97 : 0)
+  const iconTabs = tabCount * 34 + (tabCount - 1) * 4
+  const activeLabelTabs = iconTabs + 74
+
+  switch (stage) {
+    case "full":
+      return (
+        outerPad +
+        120 +
+        (input.isTablet ? 16 : 32) +
+        33 +
+        fullTabs +
+        12 +
+        rightControlsWidth(input, true)
+      )
+    case "active-label":
+      return outerPad + 104 + 12 + 21 + activeLabelTabs + 8 + rightControlsWidth(input, true)
+    case "icons":
+      return outerPad + 104 + 8 + 15 + iconTabs + 8 + rightControlsWidth(input, true)
+    case "icons-no-beta":
+      return outerPad + 112 + 8 + 15 + iconTabs + 8 + rightControlsWidth(input, false)
+    case "icons-compact":
+      return 0
+  }
+}
+
+/**
+ * Pick the roomiest header stage that fits `headerWidth`, using hysteresis when
+ * expanding back to a wider stage so jitter around a threshold never oscillates.
+ */
+export function resolveHeaderStage(
+  current: HeaderLayoutStage,
+  headerWidth: number,
+  input: HeaderLayoutInput,
+): HeaderLayoutStage {
+  if (headerWidth <= 0) return "full"
+  const currentIdx = STAGE_ORDER.indexOf(current)
+  for (let i = 0; i < STAGE_ORDER.length; i++) {
+    const candidate = STAGE_ORDER[i]!
+    const minWidth = headerStageMinWidth(candidate, input)
+    const required = i < currentIdx ? minWidth + HEADER_STAGE_HYSTERESIS_PX : minWidth
+    if (headerWidth >= required) return candidate
+  }
+  return "icons-compact"
+}
+
+function HeaderNavTab({
+  label,
+  tooltip,
+  active,
+  showLabel,
+  icon,
+  onClick,
+}: {
+  label: string
+  tooltip: string
+  active: boolean
+  showLabel: boolean
+  icon: React.ReactNode
+  onClick: () => void
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          onClick={onClick}
+          className={cn(
+            "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center shrink-0",
+            showLabel && "gap-1.5",
+            active
+              ? "bg-accent text-foreground"
+              : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+          )}
+        >
+          {icon}
+          <span data-tab-label className={showLabel ? undefined : "sr-only"}>
+            {label}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 interface HeaderProps {
   currentWorkspace: Workspace
   loadingWorkspaceId?: string | null
@@ -172,6 +315,54 @@ export function Header({
   const [healthDetailsOpen, setHealthDetailsOpen] = useState(false)
   const hasTrains = useHasTrains(currentWorkspace.databasePath)
   const hasWaiting = useHasWaiting(currentWorkspace.databasePath)
+  const headerRef = useRef<HTMLElement | null>(null)
+  const [headerWidth, setHeaderWidth] = useState(0)
+  const [layoutStage, setLayoutStage] = useState<HeaderLayoutStage>("full")
+
+  useLayoutEffect(() => {
+    const el = headerRef.current
+    if (!el) return
+    const updateWidth = (raw: number) => {
+      const next = Math.floor(raw)
+      if (next > 0) setHeaderWidth((prev) => (prev === next ? prev : next))
+    }
+    updateWidth(el.getBoundingClientRect().width)
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? el.getBoundingClientRect().width
+      updateWidth(width)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const layoutInput = useMemo<HeaderLayoutInput>(
+    () => ({
+      hasTrains,
+      hasWaiting,
+      isTablet,
+      hasRefresh: Boolean(onRefresh),
+      hasSettings: Boolean(onSettingsOpen),
+      hasUpdate: Boolean(updateAvailable),
+      hasHealthDot: Boolean(appHealth && appHealth.status !== "healthy"),
+    }),
+    [hasTrains, hasWaiting, isTablet, onRefresh, onSettingsOpen, updateAvailable, appHealth],
+  )
+
+  useLayoutEffect(() => {
+    if (isMobile || headerWidth <= 0) {
+      setLayoutStage("full")
+      return
+    }
+    setLayoutStage((prev) => resolveHeaderStage(prev, headerWidth, layoutInput))
+  }, [isMobile, headerWidth, layoutInput])
+
+  const effectiveStage: HeaderLayoutStage = isMobile ? "full" : layoutStage
+  const wsIconOnly = !isMobile && effectiveStage === "icons-compact"
+  const showBeta =
+    isMobile || (effectiveStage !== "icons-no-beta" && effectiveStage !== "icons-compact")
+  const showTabLabel = (routePath: string) =>
+    effectiveStage === "full" || (effectiveStage === "active-label" && pathname === routePath)
 
   const navigateTo = useCallback(
     (destination: string, source: "tab" | "dropdown") => {
@@ -205,17 +396,29 @@ export function Header({
   }, [])
 
   return (
-    <header className="border-b border-border/50 bg-transparent">
+    <header
+      ref={headerRef}
+      data-header-stage={effectiveStage}
+      className="border-b border-border/50 bg-transparent"
+    >
       <div
         className={cn(
-          "flex items-center justify-between",
+          "flex items-center justify-between gap-2",
           isMobile ? "px-3 py-[5px]" : isTablet ? "px-4 py-3" : "px-6 py-3",
         )}
       >
         <div
           className={cn(
             "flex items-center min-w-0",
-            isMobile ? "gap-3" : isTablet ? "gap-4" : "gap-8",
+            isMobile
+              ? "gap-3"
+              : effectiveStage === "full"
+                ? isTablet
+                  ? "gap-4"
+                  : "gap-8"
+                : effectiveStage === "active-label"
+                  ? "gap-3"
+                  : "gap-2",
           )}
         >
           <Tooltip>
@@ -225,7 +428,10 @@ export function Header({
                   dismissHint()
                   navigateTo("workspaces", "tab")
                 }}
-                className="group relative flex items-center gap-1.5 min-w-0 px-2 py-1 rounded-md hover:bg-accent/50 transition-colors"
+                className={cn(
+                  "group relative flex items-center gap-1.5 min-w-0 px-2 py-1 rounded-md hover:bg-accent/50 transition-colors",
+                  wsIconOnly && "shrink-0",
+                )}
                 aria-label="Switch workspace"
               >
                 {showHint && (
@@ -257,21 +463,26 @@ export function Header({
                   )}
                   <span
                     className={cn(
-                      "text-base font-medium text-foreground truncate",
-                      isMobile ? "max-w-[140px]" : "max-w-[200px]",
+                      wsIconOnly ? "sr-only" : "text-base font-medium text-foreground truncate",
+                      !wsIconOnly && (isMobile ? "max-w-[140px]" : "max-w-[200px]"),
                     )}
                   >
                     {currentWorkspace.name || "No workspace"}
                   </span>
-                  {loadingWorkspaceId === currentWorkspace.id && (
+                  {!wsIconOnly && loadingWorkspaceId === currentWorkspace.id && (
                     <Loader2 className="h-3 w-3 animate-spin shrink-0 text-muted-foreground" />
                   )}
                 </span>
                 {/* Hover state: back arrow + label. Absolute overlay so it
                     doesn't participate in the button's width calculation. */}
-                <span className="absolute inset-0 flex items-center justify-start gap-1 px-2 text-base font-medium text-muted-foreground opacity-0 group-hover:opacity-100">
+                <span
+                  className={cn(
+                    "absolute inset-0 flex items-center px-2 text-base font-medium text-muted-foreground opacity-0 group-hover:opacity-100",
+                    wsIconOnly ? "justify-center" : "justify-start gap-1",
+                  )}
+                >
                   <ArrowLeft className="h-4 w-4" />
-                  Back
+                  {!wsIconOnly && "Back"}
                 </span>
               </button>
             </TooltipTrigger>
@@ -282,121 +493,86 @@ export function Header({
 
           {/* View navigation */}
           {!isMobile && (
-            <div className="flex items-center gap-1 ml-4 border-l border-border/50 pl-4">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => navigateTo("home", "tab")}
-                    className={cn(
-                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
-                      pathname === "/"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                    )}
-                  >
-                    <Circle className="h-3.5 w-3.5" />
-                    Beads
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Beads ⌘1</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => navigateTo("activity", "tab")}
-                    className={cn(
-                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
-                      pathname === "/activity"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                    )}
-                  >
-                    <Activity className="h-3.5 w-3.5" />
-                    Activity
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Activity ⌘2</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => navigateTo("formulas", "tab")}
-                    className={cn(
-                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
-                      pathname === "/formulas"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                    )}
-                  >
-                    <FlaskConical className="h-3.5 w-3.5" />
-                    Formulas
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Formulas \u2318\u0033</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => navigateTo("chart", "tab")}
-                    className={cn(
-                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
-                      pathname === "/chart"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                    )}
-                  >
-                    <ChartGantt className="h-3.5 w-3.5" />
-                    Chart
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Chart ⌘5</TooltipContent>
-              </Tooltip>
+            <div
+              className={cn(
+                "flex items-center gap-1 border-l border-border/50 shrink-0",
+                effectiveStage === "full"
+                  ? "ml-4 pl-4"
+                  : effectiveStage === "active-label"
+                    ? "ml-2 pl-3"
+                    : "ml-1 pl-2.5",
+              )}
+            >
+              <HeaderNavTab
+                label="Beads"
+                tooltip="Beads ⌘1"
+                active={pathname === "/"}
+                showLabel={showTabLabel("/")}
+                icon={<Circle className="h-3.5 w-3.5" />}
+                onClick={() => navigateTo("home", "tab")}
+              />
+              <HeaderNavTab
+                label="Activity"
+                tooltip="Activity ⌘2"
+                active={pathname === "/activity"}
+                showLabel={showTabLabel("/activity")}
+                icon={<Activity className="h-3.5 w-3.5" />}
+                onClick={() => navigateTo("activity", "tab")}
+              />
+              <HeaderNavTab
+                label="Formulas"
+                tooltip={"Formulas \u2318\u0033"}
+                active={pathname === "/formulas"}
+                showLabel={showTabLabel("/formulas")}
+                icon={<FlaskConical className="h-3.5 w-3.5" />}
+                onClick={() => navigateTo("formulas", "tab")}
+              />
+              <HeaderNavTab
+                label="Chart"
+                tooltip="Chart ⌘5"
+                active={pathname === "/chart"}
+                showLabel={showTabLabel("/chart")}
+                icon={<ChartGantt className="h-3.5 w-3.5" />}
+                onClick={() => navigateTo("chart", "tab")}
+              />
+              <HeaderNavTab
+                label="Memories"
+                tooltip="Memories"
+                active={pathname === "/memories"}
+                showLabel={showTabLabel("/memories")}
+                icon={<BookOpen className="h-3.5 w-3.5" />}
+                onClick={() => navigateTo("memories", "tab")}
+              />
               {hasTrains && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => navigateTo("trains", "tab")}
-                    className={cn(
-                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
-                      pathname === "/trains"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                    )}
-                  >
-                    <TrainFront className="h-3.5 w-3.5" />
-                    Trains
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Trains ⌘4</TooltipContent>
-              </Tooltip>
+                <HeaderNavTab
+                  label="Trains"
+                  tooltip="Trains ⌘4"
+                  active={pathname === "/trains"}
+                  showLabel={showTabLabel("/trains")}
+                  icon={<TrainFront className="h-3.5 w-3.5" />}
+                  onClick={() => navigateTo("trains", "tab")}
+                />
               )}
               {hasWaiting && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => navigateTo("waiting", "tab")}
-                    className={cn(
-                      "px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors inline-flex items-center gap-1.5",
-                      pathname === "/waiting"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                    )}
-                  >
-                    <Hourglass className="h-3.5 w-3.5" />
-                    Waiting
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Waiting ⌘6</TooltipContent>
-              </Tooltip>
+                <HeaderNavTab
+                  label="Waiting"
+                  tooltip="Waiting ⌘6"
+                  active={pathname === "/waiting"}
+                  showLabel={showTabLabel("/waiting")}
+                  icon={<Hourglass className="h-3.5 w-3.5" />}
+                  onClick={() => navigateTo("waiting", "tab")}
+                />
               )}
             </div>
           )}
         </div>
 
-        <div className={cn("flex items-center", isMobile ? "gap-1" : "gap-2")}>
-          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-            {versionLabel ?? "Beta"}
-          </span>
+        <div className={cn("flex items-center shrink-0", isMobile ? "gap-1" : "gap-2")}>
+          {showBeta && (
+            <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+              {versionLabel ?? "Beta"}
+            </span>
+          )}
           {onRefresh && (
             <Tooltip>
               <TooltipTrigger asChild>

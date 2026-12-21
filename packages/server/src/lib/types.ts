@@ -312,3 +312,9 @@ export interface WaitingGate {
   // HELD_TOTAL_BUDGET): the gate holds more than is listed.
   heldTruncated?: boolean
 }
+
+// Persistent workspace memory entry (from `bd memories --json`, injected by `bd prime`).
+export interface MemoryEntry {
+  key: string
+  value: string
+}
